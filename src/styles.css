@@ -1,5 +1,8 @@
 body { margin: 0; }
 
+/* Global font stack: Windows-first, UTF-8 friendly with Arial fallback */
+html, body, #root { font-family: "Segoe UI", Arial, sans-serif; }
+
 /* Navigation link styles used by App.tsx */
 .nav-button {
 	display: inline-block;
@@ -27,7 +30,7 @@ body { margin: 0; }
 .gap-8 { gap: 8px; }
 
 /* Layout */
-.app-container { padding: 24px; font-family: 'Segoe UI, Roboto, sans-serif'; }
+.app-container { padding: 24px; }
 .row { display: flex; gap: 12px; align-items: center; }
 .flex { display:flex }
 .center { display:flex; align-items:center; justify-content:center }

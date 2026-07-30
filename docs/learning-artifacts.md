@@ -987,6 +987,35 @@ cd src-tauri && cargo test --verbose
 cd src-tauri
 cargo clean
 cargo test -v
+
+---
+
+Change: Frontend — Change default app font to UTF-8-friendly stack
+- One-paragraph summary:
+	- Set a global font stack for the frontend to improve Unicode coverage and ensure consistent rendering on Windows-first targets. The app now uses `Segoe UI` as the primary font with `Arial` and `sans-serif` fallbacks. This centralizes font selection in `src/styles.css` so components inherit the stack and avoid scattered overrides.
+- Line-by-line explanation:
+	- `src/styles.css`: added a global rule `html, body, #root { font-family: "Segoe UI", Arial, sans-serif; }` and removed the duplicated font declaration from `.app-container` so all UI elements inherit the same font stack.
+	- `index.html`: verified the page includes `<meta charset="utf-8" />` (no change required) to ensure correct UTF-8 document encoding.
+	- `tests/font.test.tsx`: new Vitest + jsdom unit test that mounts the app and asserts `getComputedStyle(document.body).fontFamily` includes the expected primary font token (`Segoe UI`).
+- How to run and test locally (commands):
+
+```powershell
+# Type-check only
+npx tsc --noEmit
+
+# Run unit tests (includes the new font test)
+npm test
+
+# Start the dev server for manual spot-checks
+npm run dev
+```
+- Suggested follow-ups:
+	- Consider bundling Noto Sans or another Unicode-complete font for broader glyph coverage; evaluate licensing and package size trade-offs before shipping.
+	- If shipping a custom font, add it under `public/fonts/` and reference via `@font-face` in `src/styles.css`, and document packaging steps.
+- Reviewer handoff / TODOs:
+	- Run `npx tsc --noEmit` and `npm test` to validate no regressions.
+	- Manually open the app with `npm run dev` and visually inspect a few pages for text rendering and layout regressions.
+	- If a platform-specific font is preferred on non-Windows targets, add a platform-aware CSS stack and document the choice in this artifact.
 ```
 
 and for frontend/tests:

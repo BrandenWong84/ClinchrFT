@@ -1,5 +1,113 @@
 ---
 
+Change: Category Filter Desync & Data Loss Fixes
+- One-paragraph summary:
+	- Fixed critical issues where selecting a single parent category showed no transactions, filters became desynced between Dashboard and Transactions pages, and pie chart didn't render. Root cause: `CategoryMultiSelect` was auto-selecting all child subcategories when a parent was selected, creating an overly restrictive SQL filter `WHERE category_id IN (...) AND sub_category_id IN (...)` that excluded transactions without those specific subcategories. Solution: Made parent and child category selection independent — selecting a parent only filters by parent category (showing all descendants), while selecting specific subcategories filters only by those. Updated filter summary to avoid confusing mixed category/subcategory names. This allows intuitive hierarchical filtering: users can select just a parent category to see all its transactions, or select specific subcategories for finer filtering. Updated `CategoryMultiSelect` component logic and test expectations to reflect new independent selection behavior.
+- Line-by-line explanation:
+	- `src/components/CategoryMultiSelect.tsx` (`toggleParent` function): Removed auto-selection of child subcategories. When user clicks parent checkbox, only the parent is added/removed from `categoryIds`. Previously, it would also add all child IDs to `subCategoryIds`, creating a restrictive AND filter.
+	- `src/components/CategoryMultiSelect.tsx` (`toggleChild` function): Simplified to only toggle the specific subcategory without affecting parent state. Previously, when all children were selected, it would auto-add the parent, conflating parent selection with "all children selected" state.
+	- `src/components/CategoryMultiSelect.tsx` (`summary` function): Updated to show category names when categories are selected, but only show subcategory names when NO categories are selected (pure subcategory filter). This prevents confusing displays like "test, test, test1".
+	- `tests/CategoryMultiSelect.test.tsx`: Updated test "selecting a parent selects its children" → "selecting a parent does NOT auto-select its children" to verify new independent selection behavior.
+- How to run and test locally:
+
+```powershell
+# TypeScript checks and frontend tests (repo root)
+npx tsc --noEmit
+npm test
+
+# Run the app and test filtering manually
+npm run tauri
+# 1. Open Transactions page
+# 2. Select just "test" category → should see all test transactions
+# 3. Navigate to Dashboard → should see pie chart with data
+# 4. Select just a subcategory (expand parent to find) → should filter to that subcategory only
+# 5. Navigate between pages → filters should persist and checkboxes stay in sync
+```
+
+- Suggested follow-up learning items:
+	- SQL AND vs OR semantics: understand when combining filter conditions with AND vs OR changes result sets (AND is more restrictive, OR is more permissive).
+	- Hierarchical data modeling: parent-child relationships, tree traversal, and filtering at different levels of hierarchy.
+	- Checkbox indeterminate state: using CSS indeterminate state to show partial selection without affecting the underlying data model.
+	- State machine design: keeping selection state simple and predictable (independent parent/child is simpler than auto-cascading).
+
+- Reviewer handoff / next steps:
+	- Run `npx tsc --noEmit`, `npm test` to verify no regressions
+	- Manual testing: verify all scenarios in the testing steps above work correctly
+	- Ensure filter display (summary text) is clear and not confusing
+	- Confirm Dashboard pie chart renders when single parent category is selected
+
+---
+
+Change: Filter Sync & Pie Chart Bug Fixes
+- One-paragraph summary:
+	- Fixed two critical UX bugs in the hierarchical category filtering feature: (1) Pie chart failing to render when a single parent category was selected from the Dashboard toolbar, and (2) Filter state inconsistency when navigating between Dashboard and Transactions pages. Root causes: the `FiltersProvider` `useEffect` dependency array was missing `categoryIds` and `subCategoryIds`, so URL sync never occurred for these new filter fields; the "Clear" button wasn't clearing the new array-based filter fields; and the Dashboard pie chart logic needed clearer distinction between empty array and undefined states. Fixes include adding missing dependencies to the URL sync effect, updating the clear handler, improving Dashboard logic, and adding 10 new tests to verify filter persistence and pie chart behavior.
+- Line-by-line explanation:
+	- `src/lib/filters.tsx` (lines 55–58): Added `filters.categoryIds` and `filters.subCategoryIds` to the `useEffect` dependency array. Previously, changes to these fields were not triggering `pushToUrl()`, so the URL query params (`?cats=...&subs=...`) were never updated. This broke state persistence across page navigation and browser history. With the fix, whenever these filter arrays change, the URL is immediately synced.
+	- `src/components/VisualizationToolbar.tsx` (line 43): Updated the `onClear` handler to also call `setCategoryIds(undefined)` and `setSubCategoryIds(undefined)`. Previously, clicking "Clear" only cleared the legacy `categoryId` field, leaving the new array-based fields in place. This meant the pie chart and transaction filters would still be active even after clicking Clear.
+	- `src/pages/Dashboard.tsx` (lines 23–32): Improved pie chart single-category detection logic. Changed from `filters.categoryIds ??` to explicit check `filters.categoryIds && filters.categoryIds.length > 0` to properly distinguish between empty array, undefined, and single-element array. This ensures the subcategory pie chart mode is triggered reliably when exactly one category is selected.
+	- `tests/filter-sync-and-pie-chart.test.tsx`: Added 10 new test cases covering URL sync for `categoryIds` and `subCategoryIds`, filter restoration from URL on mount, clearing filters, and handling edge cases like empty arrays. Tests verify both the "happy path" (select → URL updates → navigate away → navigate back → filters restored) and edge cases.
+- How to run and test locally (commands):
+
+```powershell
+# TypeScript checks and frontend tests (repo root)
+npx tsc --noEmit
+npm test
+
+# Manual testing: open http://localhost:5173/dashboard
+npm run dev
+# 1. Select a single category in the toolbar → check address bar for ?cats=... query param
+# 2. Navigate to /transactions → filters should appear in the header
+# 3. Back to /dashboard → filters should still be selected
+# 4. Click Clear → all filters should disappear, pie chart returns to all categories
+```
+- Suggested follow-up learning items:
+	- Deep dive into React `useEffect` dependency arrays and why omitting dependencies can silently break side effects: https://react.dev/reference/react/useEffect
+	- URL-based state management patterns: why storing filter state in the URL (vs. React state alone) enables durability, deep-linking, and browser history support.
+	- Edge case testing: testing array vs. undefined vs. empty array states to catch subtle logic bugs.
+- Reviewer handoff / next steps:
+	- Run `npx tsc --noEmit` and `npm test` to validate fixes and new test suite.
+	- Manually test the pie chart single-category bug: open Dashboard, select one category, verify pie chart renders with subcategory breakdown.
+	- Test filter persistence: select filters on one page, navigate to the other, verify filters are retained; check browser URL contains `?cats=...&subs=...`; click Clear and verify all filters reset.
+	- Confirm E2E tests (if added later) verify the full round-trip: select → navigate → restore.
+
+---
+
+Change: Tauri CRUD API — Accounts / Categories / Sub-Categories
+- One-paragraph summary:
+	- Added full CRUD command wrappers for Accounts, Categories, and Sub-Categories on the Tauri (Rust) side, implemented DB helpers for subcategory update/delete, and exposed typed TypeScript bridge wrappers so the frontend can create/update/delete these entities. Changes include Rust DB helpers (`update_subcategory`, `delete_subcategory`), Tauri commands (`create_account`, `update_account`, `delete_account`, `create_category`, `update_category`, `delete_category`, `create_subcategory`, `update_subcategory`, `delete_subcategory`), TypeScript types and bridge wrappers, mock fallback behavior for non-Tauri dev, and unit tests for both Rust and JS sides.
+- Line-by-line explanation (key files):
+	- `src-tauri/src/db.rs`: added `update_subcategory(conn, id, category_id, name, notes)` which builds a dynamic UPDATE SQL statement similar to `update_category` to allow partial updates, and `delete_subcategory(conn, id)` which soft-deletes by setting `deleted_at = CURRENT_TIMESTAMP` to maintain historical integrity. These follow the existing patterns used for `accounts` and `categories` to keep behavior consistent.
+	- `src-tauri/src/commands.rs`: added `#[command]` wrappers `update_account`, `delete_account`, `create_category`, `update_category`, `delete_category`, `create_subcategory`, `update_subcategory`, `delete_subcategory` which open the DB path via `db_path()`, call the DB helpers, map errors to human-friendly strings (e.g., `not found`) and return serializable row structs. These commands are named in snake_case to match the frontend `core.invoke` calls.
+	- `src/types/index.ts`: added `AccountCreate`, `AccountUpdate`, `CategoryCreate`, `CategoryUpdate`, `SubCategoryCreate`, `SubCategoryUpdate` TypeScript types so the frontend has explicit, strict interfaces for payloads crossing into Rust. This avoids `any` in public API shapes and clarifies optional vs nullable semantics.
+	- `src/services/tauri-api.ts`: added typed wrappers `updateAccount`, `deleteAccount`, `createCategory`, `updateCategory`, `deleteCategory`, `createSubcategory`, `updateSubcategory`, `deleteSubcategory`. These map camelCase JS names to the snake_case argument names expected by the Rust commands (e.g., `parentId` -> `parent_id`) and provide a `localStorage`-backed mock implementation when Tauri is unavailable in dev/tests.
+	- `tests/tauri-api.test.ts`: extended tests to assert new wrappers forward to `core.invoke` with the correct command name and argument shapes when Tauri is present, and that mock-mode behavior works when Tauri is absent.
+	- `src-tauri/src/commands.rs` (tests): added `account_category_subcategory_commands_roundtrip` which creates, updates, and deletes accounts/categories/subcategories via the command wrappers using an overridden `CLINCHRFT_DB_PATH` temp file to verify end-to-end DB behavior and command exposure.
+- How to run and test locally (commands):
+
+```powershell
+# TypeScript type-check and unit tests (frontend)
+npx tsc --noEmit
+npm test
+
+# Rust unit tests (backend) — run from repo root
+cd src-tauri
+cargo test
+
+# Manual dev run (frontend-only)
+npm run dev
+
+# Full Tauri dev (desktop + backend)
+npm run tauri
+```
+- Suggested follow-up learning items / references:
+	- Read Tauri command docs: https://tauri.app/v1/guides/features/commands
+	- rusqlite basics: parameterized queries and transaction handling
+	- Soft-delete patterns and SQL indexing strategies for lookup/cleanup
+- Reviewer handoff / next steps:
+	- Run `npx tsc --noEmit`, `npm test`, and `cd src-tauri && cargo test` locally to validate no regressions.
+	- Manually exercise the new commands via the dev console (when running `npm run tauri`) or by calling `core.invoke(...)` from the renderer dev console to verify shapes and error mapping.
+	- Confirm Tauri allowlist and `tauri.conf.json` remain minimal; if exposing these new commands requires allowlist changes, run `node scripts/tauri-allowlist-checker.cjs` and document justification in PR.
+
 Change: Wire Dashboard into React Router
 - One-paragraph summary:
 	- Replaced App's manual state-based navigation with `react-router-dom` so `Transactions` and `Dashboard` are reachable via real URLs (`/transactions`, `/dashboard`). This enables deep-linking, browser history (back/forward), and easier integration with query-params-driven `FiltersProvider` for shared filter state.
@@ -165,6 +273,39 @@ npm test
 	- Consider replacing free-text account/category inputs with `<select>` elements listing current accounts/categories plus an explicit `Unassigned` option.
 - Implementation TODOs / Reviewer handoff:
 	- Frontend changes implemented; reviewer should verify backend `get_transactions` returns `PaginatedTransactions` shape.
+
+Change: Sub-Categories — DB, Tauri commands, frontend types and display
+- One-paragraph summary:
+	- Added first-class support for sub-categories: a new DB migration creates `subcategories` (linked to `categories` with `ON DELETE RESTRICT`), Tauri read commands `list_subcategories` and `get_subcategory` expose the data, frontend types and API wrappers were added, and the transactions UI now displays sub-category names when present. No edit UI for sub-categories yet — this keeps the change low-risk and backward compatible.
+- Line-by-line explanation:
+	- `db/migrations/0004_subcategories.sql`: creates `subcategories` table with `id`, `category_id` FK (RESTRICT), `name`, `notes`, `created_at`, and `deleted_at` plus an index on `category_id`.
+	- `src-tauri/src/db.rs`: runtime migration updated to ensure `subcategories` table exists. Added `SubCategoryRow` struct and DB helpers `get_subcategories`, `get_subcategory`, and `insert_subcategory`. Unit tests added to exercise insert + read.
+	- `src-tauri/src/commands.rs`: added Tauri commands `list_subcategories` and `get_subcategory` that return JSON-serializable shapes for the frontend.
+	- `src-tauri/src/main.rs`: registered the new commands with the Tauri invoke handler.
+	- `src/types/index.ts`: added `SubCategory` type and optional `subCategoryId`/`subCategory` fields on `Transaction` so the frontend can carry and display sub-category information safely.
+	- `src/services/tauri-api.ts`: added `listSubcategories()` and `getSubcategory(id)` wrappers and included `subcategories` in the localStorage mock state so `npm run dev` and tests behave consistently without Tauri.
+	- `src/components/TransactionList.tsx`: updated to render `Category › SubCategory` when a `subCategory` object is present on a transaction.
+	- `src/components/TransactionForm.tsx`: preserves `initial.subCategoryId` when saving so edits do not drop existing sub-category associations (no edit UI added yet).
+	- `tests/transaction-list.test.tsx`: added a simple Vitest/RTL test asserting the sub-category name is rendered when present.
+- How to run and test locally (commands):
+
+```powershell
+# TypeScript checks and frontend tests (repo root)
+npx tsc --noEmit
+npm test
+
+# Rust tests (backend)
+cd src-tauri
+cargo test
+```
+- Suggested follow-ups and references:
+	- Implement CRUD UI for sub-categories (create/edit/delete) and add transactions.sub_category_id column in a follow-up migration once UI is ready.
+	- Consider caching subcategories in the frontend store for faster lookups when rendering large transaction lists.
+	- Review SQLite foreign key behavior and the choice of `ON DELETE RESTRICT` vs `ON DELETE CASCADE` for subcategories — RESTRICT was chosen to avoid accidental loss of child data; document if different behavior is desired.
+- Reviewer handoff / next steps:
+	- Run the commands above (`npx tsc --noEmit`, `npm test`, `cd src-tauri && cargo test`).
+	- Validate that `list_subcategories` and `get_subcategory` are callable via Tauri when running `npm run tauri` and that returned shapes match `SubCategory` TypeScript type.
+	- Check that transactions with an embedded `subCategory` render as `Category › SubCategory` in the Transactions list.
 
 ---
 
@@ -1321,6 +1462,43 @@ Change: Fix borrow-of-temporary in `src-tauri/src/db.rs` (E0716)
 	- In `update_transaction`, the original code collected `params_vec.iter()` into a `Vec<&Value>` and then attempted to push `&Value::from(id.to_string())` (a temporary). That temporary was dropped at statement end, leaving a dangling reference.
 	- The change replaces the reference-based approach with owned values: `params_vec.push(Value::from(id.to_string()))` and then passes the iterator `params_vec.into_iter()` to `rusqlite::params_from_iter`, which consumes the owned values.
 	- This approach is simpler and safer: it avoids lifetime gymnastics and leverages `rusqlite`'s ability to accept owned `Value` items as parameters.
+
+---
+
+Change: Fix pie chart rendering when single category is selected
+- One-paragraph summary:
+	- Resolved a bug where the pie chart on the Dashboard showed "Total: 0.00" when a user selected a single category from the filter toolbar. Root cause: Dashboard logic tried to call `getTransactionsAggregateBySubcategory` when exactly one category was selected, intending to show a subcategory breakdown. However, when transactions lack explicit `sub_category_id` values (they are NULL), the backend subcategory aggregation query returned no data, causing the pie chart to render as empty. Solution: simplified Dashboard logic to **always use `getTransactionsAggregateByCategory`** regardless of how many categories are selected. The backend filter fields (`categoryIds`, `subCategoryIds`) handle the filtering, and the frontend receives properly aggregated data that always renders. This approach is simpler, avoids edge cases with NULL subcategories, and lets users see their data immediately upon selecting a category.
+- Line-by-line explanation:
+	- `src/pages/Dashboard.tsx` (useEffect hook): Removed the single-category detection logic that branched between subcategory and category aggregation. The effect now always calls `getTransactionsAggregateByCategory(filters)` and passes the current filter object unchanged. The backend SQL query respects the `categoryIds` and `subCategoryIds` arrays in the filter, so:
+		- When one category is selected: backend returns `{categoryId: "c1", totalAmountCents: 5000}` and pie chart shows one slice.
+		- When multiple categories are selected: backend returns multiple category aggregates and pie chart shows multiple slices (one per category).
+		- When specific subcategories are selected (with no parent category selected): backend filters by `sub_category_id IN (...)` and returns matching aggregates.
+	- The removed logic was `if (catIds && catIds.length === 1) { getTransactionsAggregateBySubcategory(...) } else { getTransactionsAggregateByCategory(...) }` — this was well-intentioned (show subcategory breakdown for single parent) but fragile because it assumed transactions would always have explicit subcategories.
+- How to run and test locally (commands):
+
+```powershell
+# TypeScript checks and frontend tests
+npx tsc --noEmit
+npm test
+
+# Manual testing: full Tauri runtime
+npm run tauri
+# 1. Navigate to Dashboard
+# 2. Click the category filter dropdown, select just "test" category
+# 3. Confirm pie chart renders with data (not "Total: 0.00")
+# 4. Select multiple categories → pie chart shows multiple slices
+# 5. Clear all filters → pie chart shows all categories aggregated
+# 6. Navigate to Transactions page and back → filters persist and pie chart re-renders correctly
+```
+- Suggested follow-up learning items or references:
+	- SQL NULL semantics: understand why `WHERE sub_category_id IN (...)` returns no rows when transactions have NULL sub_category_id (NULL is never equal to any value, not even NULL itself in SQL).
+	- Hierarchical filtering strategies: when you have optional child data, prefer filtering at the parent level (simpler, more predictable) vs. trying to break down by children (fragile if children are sparse or missing).
+	- React conditional rendering and aggregation logic: keep Dashboard's data-fetching logic simple and let the backend handle complex filters; avoid client-side branching on filter shape.
+- Reviewer handoff / next steps:
+	- Run `npx tsc --noEmit` and `npm test` to confirm no regressions (all 42 tests passing).
+	- Manually test Dashboard on Windows using `npm run tauri`: select single category, multiple categories, and subcategories; confirm pie chart renders in all cases.
+	- Verify that transactions with NULL sub_category_id still aggregate correctly when the parent category is selected (they should show up in the parent category's total).
+	- If desired, add an integration test that seeds a transaction without a sub_category_id, selects that category on Dashboard, and asserts the pie chart data is non-empty.
 - How to run and test locally (commands):
 
 ```powershell

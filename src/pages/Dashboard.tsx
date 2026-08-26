@@ -3,7 +3,7 @@ import VisualizationToolbar from '../components/VisualizationToolbar'
 import PieChartView from '../components/PieChartView'
 import StackedBarView from '../components/StackedBarView'
 import { useFilters } from '../lib/filters'
-import { getTransactionsAggregateByCategory, getTransactionsAggregateByDate, getCategories } from '../services/tauri-api'
+import { getTransactionsAggregateByCategory, getTransactionsAggregateByDate, getCategories, listSubcategories, getTransactionsAggregateBySubcategory } from '../services/tauri-api'
 import { seedDevData } from '../services/tauri-api'
 
 export default function DashboardPage() {
@@ -13,21 +13,35 @@ export default function DashboardPage() {
   const [catAgg, setCatAgg] = useState<any[]>([])
   const [dateAgg, setDateAgg] = useState<any[]>([])
   const [categories, setCategories] = useState<any[]>([])
+  const [subcategories, setSubcategories] = useState<any[]>([])
 
   useEffect(() => { getCategories().then(c => setCategories(c)) }, [])
+  useEffect(() => { listSubcategories().then(s => setSubcategories(s)).catch(()=>setSubcategories([])) }, [])
 
   useEffect(() => {
     // fetch category aggregates
-    getTransactionsAggregateByCategory(filters).then(r => setCatAgg(r)).catch(() => setCatAgg([]))
-    getTransactionsAggregateByDate(filters, bucket).then(r => setDateAgg(r)).catch(() => setDateAgg([]))
-  }, [filters.startDate, filters.endDate, filters.categoryId, bucket])
+    const doFetch = async () => {
+      try {
+        // Always use category aggregates to avoid empty results when transactions lack sub_category_id
+        const cat = await getTransactionsAggregateByCategory(filters)
+        setCatAgg(cat)
+      } catch (_) { setCatAgg([]) }
+      try {
+        const dateAggRes = await getTransactionsAggregateByDate(filters, bucket)
+        setDateAgg(dateAggRes)
+      } catch (_) { setDateAgg([]) }
+    }
+    doFetch()
+  }, [filters.startDate, filters.endDate, filters.categoryId, filters.categoryIds, filters.subCategoryIds, bucket])
 
   const categoriesMap = useMemo(() => {
     const m: Record<string,string> = {}
     categories.forEach((c:any) => { m[c.id] = c.name })
+    // include subcategories mapping so charts can show subcategory names when used
+    subcategories.forEach((s:any) => { m[s.id] = s.name })
     m['null'] = 'Uncategorized'
     return m
-  }, [categories])
+  }, [categories, subcategories])
 
   return (
     <div>

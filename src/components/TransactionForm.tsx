@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react'
-import type { Transaction } from '../types/index'
+import type { Transaction, SubCategory } from '../types/index'
 import type { Category } from '../types/index'
 import { dollarsToCents, centsToDollars } from '../lib/money'
-import { getCategories } from '../services/tauri-api'
+import { getCategories, listSubcategories } from '../services/tauri-api'
 import { useAsyncError } from '../hooks/useAsyncError'
 
 type Props = {
@@ -11,11 +11,14 @@ type Props = {
   onSave: (data: Omit<Transaction, 'id'>) => void
   selectedAccountId?: string
   categories?: Category[]
+  subcategories?: SubCategory[]
 }
 
-export default function TransactionForm({ initial = {}, onCancel, onSave, selectedAccountId, categories: propCategories }: Props) {
+export default function TransactionForm({ initial = {}, onCancel, onSave, selectedAccountId, categories: propCategories, subcategories: propSubcategories }: Props) {
   const [categoryId, setCategoryId] = useState(initial.categoryId || '')
+  const [subCategoryId, setSubCategoryId] = useState(initial.subCategoryId || '')
   const [categories, setCategories] = useState<Category[]>(propCategories ?? [])
+  const [subcategories, setSubcategories] = useState<SubCategory[]>(propSubcategories ?? [])
   const [amount, setAmount] = useState(initial.amountCents !== undefined ? centsToDollars(initial.amountCents) : '')
   const [memo, setMemo] = useState(initial.memo || '')
   const [date, setDate] = useState(initial.date || '')
@@ -36,6 +39,7 @@ export default function TransactionForm({ initial = {}, onCancel, onSave, select
     const payload = {
       accountId: resolvedAccountId === '' ? undefined : resolvedAccountId,
       categoryId: categoryId === '' ? undefined : categoryId,
+      subCategoryId: subCategoryId === '' ? undefined : subCategoryId,
       amountCents,
       memo: memo || undefined,
       date,
@@ -48,13 +52,35 @@ export default function TransactionForm({ initial = {}, onCancel, onSave, select
     // prefer categories passed via props from parent; otherwise fetch
     if (propCategories && Array.isArray(propCategories)) {
       setCategories(propCategories)
-      return () => { mounted = false }
+    } else {
+      getCategories().then(cats => {
+        if (mounted) setCategories(cats)
+      }).catch(() => {})
     }
-    getCategories().then(cats => {
-      if (mounted) setCategories(cats)
-    }).catch(() => {})
+    // prefer subcategories passed via props from parent; otherwise fetch
+    if (propSubcategories && Array.isArray(propSubcategories)) {
+      setSubcategories(propSubcategories)
+    } else {
+      listSubcategories().then(subs => {
+        if (mounted) setSubcategories(subs)
+      }).catch(() => {})
+    }
     return () => { mounted = false }
-  }, [propCategories])
+  }, [propCategories, propSubcategories])
+
+  // When the selected category changes, auto-select the first matching subcategory (if any)
+  useEffect(() => {
+    if (!categoryId) {
+      setSubCategoryId('')
+      return
+    }
+    const match = subcategories.find(s => s.categoryId === categoryId)
+    if (match) {
+      setSubCategoryId(match.id)
+    } else {
+      setSubCategoryId('')
+    }
+  }, [categoryId, subcategories])
 
   return (
     <form onSubmit={submit} className="form-grid">
@@ -65,6 +91,16 @@ export default function TransactionForm({ initial = {}, onCancel, onSave, select
           {categories.map(c => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
+        </select>
+      </label>
+      <label>Sub-cat
+        <select value={subCategoryId} onChange={e => setSubCategoryId(e.target.value)}>
+          <option value="">No sub-category</option>
+          {subcategories
+            .filter(s => !categoryId || s.categoryId === categoryId)
+            .map(s => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
         </select>
       </label>
       <label>Amount

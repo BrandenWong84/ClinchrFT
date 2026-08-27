@@ -1,8 +1,8 @@
 use tauri::command;
 use std::path::PathBuf;
 
-
 use crate::db::{open_db, CreateTransaction, UpdateTransaction, TransactionRow, AccountRow, CategoryRow, GetTransactionsFilter, PaginatedTransactions, SubCategoryRow};
+use crate::error::AppError;
 use serde::Serialize;
 use csv;
 use std::fs;
@@ -42,8 +42,8 @@ fn db_path() -> PathBuf {
 #[command]
 pub fn get_transactions(filter: Option<GetTransactionsFilter>) -> Result<PaginatedTransactions, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    crate::db::get_transactions_paginated(&conn, filter).map_err(|e| format!("DB query error: {}", e))
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    crate::db::get_transactions_paginated(&conn, filter).map_err(|e| AppError::from(e).to_string())
 }
 
 #[command]
@@ -52,41 +52,33 @@ pub fn create_transaction(tx: CreateTransaction) -> Result<TransactionRow, Strin
     // Log DB path and incoming payload for easier debugging of FK errors in dev.
     println!("create_transaction -> db_path: {}", path.display());
     println!("create_transaction -> account_id: {:?}, category_id: {:?}", tx.account_id, tx.category_id);
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    crate::db::insert_transaction(&conn, tx).map_err(|e| {
-        let s = format!("{}", e);
-        if s.contains("FOREIGN KEY constraint failed") || s.contains("constraint failed: FOREIGN KEY") {
-            // Map to a clearer error message suitable for UI display
-            format!("Foreign key error: invalid account or category id")
-        } else {
-            format!("DB insert error: {}", s)
-        }
-    })
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    crate::db::insert_transaction(&conn, tx).map_err(|e| AppError::from(e).to_string())
 }
 
 #[command]
 pub fn update_transaction(id: String, tx: UpdateTransaction) -> Result<TransactionRow, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    match crate::db::update_transaction(&conn, &id, tx).map_err(|e| format!("DB update error: {}", e))? {
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    match crate::db::update_transaction(&conn, &id, tx).map_err(|e| AppError::from(e).to_string())? {
         Some(row) => Ok(row),
-        None => Err("not found".into()),
+        None => Err(AppError::NotFound("transaction".into()).to_string()),
     }
 }
 
 #[command]
 pub fn delete_transaction(id: String) -> Result<(), String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    crate::db::delete_transaction(&conn, &id).map_err(|e| format!("DB delete error: {}", e))
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    crate::db::delete_transaction(&conn, &id).map_err(|e| AppError::from(e).to_string())
 }
 
 #[command]
 pub fn get_accounts() -> Result<Vec<AccountRow>, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
     {
-        let v = crate::db::get_accounts(&conn).map_err(|e| format!("DB query error: {}", e))?;
+        let v = crate::db::get_accounts(&conn).map_err(|e| AppError::from(e).to_string())?;
         let filtered = v.into_iter().filter(|a| a.deleted_at.is_none()).collect::<Vec<_>>();
         Ok(filtered)
     }
@@ -95,33 +87,33 @@ pub fn get_accounts() -> Result<Vec<AccountRow>, String> {
 #[command]
 pub fn create_account(name: String, notes: Option<String>) -> Result<AccountRow, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    crate::db::insert_account(&conn, &name, notes).map_err(|e| format!("DB insert error: {}", e))
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    crate::db::insert_account(&conn, &name, notes).map_err(|e| AppError::from(e).to_string())
 }
 
 #[command]
 pub fn update_account(id: String, name: Option<String>, notes: Option<Option<String>>) -> Result<AccountRow, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    match crate::db::update_account(&conn, &id, name, notes).map_err(|e| format!("DB update error: {}", e))? {
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    match crate::db::update_account(&conn, &id, name, notes).map_err(|e| AppError::from(e).to_string())? {
         Some(row) => Ok(row),
-        None => Err("not found".into()),
+        None => Err(AppError::NotFound("account".into()).to_string()),
     }
 }
 
 #[command]
 pub fn delete_account(id: String) -> Result<(), String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    crate::db::delete_account(&conn, &id).map_err(|e| format!("DB delete error: {}", e))
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    crate::db::delete_account(&conn, &id).map_err(|e| AppError::from(e).to_string())
 }
 
 #[command]
 pub fn get_categories() -> Result<Vec<CategoryRow>, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
     {
-        let v = crate::db::get_categories(&conn).map_err(|e| format!("DB query error: {}", e))?;
+        let v = crate::db::get_categories(&conn).map_err(|e| AppError::from(e).to_string())?;
         let filtered = v.into_iter().filter(|c| c.deleted_at.is_none()).collect::<Vec<_>>();
         Ok(filtered)
     }
@@ -130,33 +122,33 @@ pub fn get_categories() -> Result<Vec<CategoryRow>, String> {
 #[command]
 pub fn create_category(name: String, parent_id: Option<String>, notes: Option<String>) -> Result<CategoryRow, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    crate::db::insert_category(&conn, &name, parent_id, notes).map_err(|e| format!("DB insert error: {}", e))
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    crate::db::insert_category(&conn, &name, parent_id, notes).map_err(|e| AppError::from(e).to_string())
 }
 
 #[command]
 pub fn update_category(id: String, name: Option<String>, parent_id: Option<Option<String>>, notes: Option<Option<String>>) -> Result<CategoryRow, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    match crate::db::update_category(&conn, &id, name, parent_id, notes).map_err(|e| format!("DB update error: {}", e))? {
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    match crate::db::update_category(&conn, &id, name, parent_id, notes).map_err(|e| AppError::from(e).to_string())? {
         Some(row) => Ok(row),
-        None => Err("not found".into()),
+        None => Err(AppError::NotFound("category".into()).to_string()),
     }
 }
 
 #[command]
 pub fn delete_category(id: String) -> Result<(), String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    crate::db::delete_category(&conn, &id).map_err(|e| format!("DB delete error: {}", e))
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    crate::db::delete_category(&conn, &id).map_err(|e| AppError::from(e).to_string())
 }
 
 #[command]
 pub fn list_subcategories() -> Result<Vec<SubCategoryRow>, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
     {
-        let v = crate::db::get_subcategories(&conn).map_err(|e| format!("DB query error: {}", e))?;
+        let v = crate::db::get_subcategories(&conn).map_err(|e| AppError::from(e).to_string())?;
         let filtered = v.into_iter().filter(|s| s.deleted_at.is_none()).collect::<Vec<_>>();
         Ok(filtered)
     }
@@ -165,35 +157,35 @@ pub fn list_subcategories() -> Result<Vec<SubCategoryRow>, String> {
 #[command]
 pub fn get_subcategory(id: String) -> Result<SubCategoryRow, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    match crate::db::get_subcategory(&conn, &id).map_err(|e| format!("DB query error: {}", e))? {
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    match crate::db::get_subcategory(&conn, &id).map_err(|e| AppError::from(e).to_string())? {
         Some(row) => Ok(row),
-        None => Err("not found".into()),
+        None => Err(AppError::NotFound("subcategory".into()).to_string()),
     }
 }
 
 #[command]
 pub fn create_subcategory(category_id: String, name: String, notes: Option<String>) -> Result<SubCategoryRow, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    crate::db::insert_subcategory(&conn, &category_id, &name, notes).map_err(|e| format!("DB insert error: {}", e))
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    crate::db::insert_subcategory(&conn, &category_id, &name, notes).map_err(|e| AppError::from(e).to_string())
 }
 
 #[command]
 pub fn update_subcategory(id: String, category_id: Option<String>, name: Option<String>, notes: Option<Option<String>>) -> Result<SubCategoryRow, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    match crate::db::update_subcategory(&conn, &id, category_id, name, notes).map_err(|e| format!("DB update error: {}", e))? {
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    match crate::db::update_subcategory(&conn, &id, category_id, name, notes).map_err(|e| AppError::from(e).to_string())? {
         Some(row) => Ok(row),
-        None => Err("not found".into()),
+        None => Err(AppError::NotFound("subcategory".into()).to_string()),
     }
 }
 
 #[command]
 pub fn delete_subcategory(id: String) -> Result<(), String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    crate::db::delete_subcategory(&conn, &id).map_err(|e| format!("DB delete error: {}", e))
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    crate::db::delete_subcategory(&conn, &id).map_err(|e| AppError::from(e).to_string())
 }
 
 #[derive(Serialize)]
@@ -207,15 +199,15 @@ pub struct DateAggregateRow {
 #[command]
 pub fn get_transactions_aggregate_by_category(filter: Option<GetTransactionsFilter>) -> Result<Vec<crate::db::CategoryAggregate>, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
     let f = filter.unwrap_or(GetTransactionsFilter { start_date: None, end_date: None, account_id: None, category_id: None, sub_category_id: None, category_ids: None, sub_category_ids: None, min_amount_cents: None, max_amount_cents: None, q: None, sort_by: None, sort_dir: None, limit: None, offset: None });
-    crate::db::get_transactions_aggregate_by_category(&conn, f.start_date, f.end_date, f.account_id, f.category_ids, f.sub_category_ids).map_err(|e| format!("DB query error: {}", e))
+    crate::db::get_transactions_aggregate_by_category(&conn, f.start_date, f.end_date, f.account_id, f.category_ids, f.sub_category_ids).map_err(|e| AppError::from(e).to_string())
 }
 
 #[command]
 pub fn get_transactions_aggregate_by_date(filter: Option<GetTransactionsFilter>, interval: String) -> Result<Vec<DateAggregateRow>, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
     // Build SQL to return flattened rows: bucket, category_id, total_amount_cents
     let f = filter.unwrap_or(GetTransactionsFilter { start_date: None, end_date: None, account_id: None, category_id: None, sub_category_id: None, category_ids: None, sub_category_ids: None, min_amount_cents: None, max_amount_cents: None, q: None, sort_by: None, sort_dir: None, limit: None, offset: None });
     let mut where_clauses: Vec<String> = Vec::new();
@@ -235,23 +227,23 @@ pub fn get_transactions_aggregate_by_date(filter: Option<GetTransactionsFilter>,
     };
 
     let sql = format!("SELECT strftime('{}', date) as bucket, category_id, SUM(amount_cents) as total_amount_cents FROM transactions {} GROUP BY bucket, category_id ORDER BY bucket", date_fmt, where_sql);
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("DB prepare error: {}", e))?;
+    let mut stmt = conn.prepare(&sql).map_err(|e| AppError::from(e).to_string())?;
     let rows = stmt
         .query_map(rusqlite::params_from_iter(params_vec.into_iter()), |r| {
             Ok(DateAggregateRow { bucket: r.get(0)?, category_id: r.get(1)?, total_amount_cents: r.get(2)? })
         })
-        .map_err(|e| format!("DB query_map error: {}", e))?
+        .map_err(|e| AppError::from(e).to_string())?
         .collect::<Result<Vec<_>, rusqlite::Error>>()
-        .map_err(|e| format!("DB map collect error: {}", e))?;
+        .map_err(|e| AppError::from(e).to_string())?;
     Ok(rows)
 }
 
 #[command]
 pub fn get_transactions_aggregate_by_subcategory(filter: Option<GetTransactionsFilter>) -> Result<Vec<crate::db::CategoryAggregate>, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
     let f = filter.unwrap_or(GetTransactionsFilter { start_date: None, end_date: None, account_id: None, category_id: None, sub_category_id: None, category_ids: None, sub_category_ids: None, min_amount_cents: None, max_amount_cents: None, q: None, sort_by: None, sort_dir: None, limit: None, offset: None });
-    crate::db::get_transactions_aggregate_by_subcategory(&conn, f.start_date, f.end_date, f.account_id, f.category_ids, f.sub_category_ids).map_err(|e| format!("DB query error: {}", e))
+    crate::db::get_transactions_aggregate_by_subcategory(&conn, f.start_date, f.end_date, f.account_id, f.category_ids, f.sub_category_ids).map_err(|e| AppError::from(e).to_string())
 }
 
 #[command]
@@ -265,7 +257,7 @@ pub fn get_app_path() -> String {
 pub fn show_save_dialog(_default_name: Option<String>) -> Result<Option<String>, String> {
     // removed: previous implementation relied on rfd which caused native link conflicts.
     // Keep this command unimplemented to avoid build issues; prefer JS/browser fallback.
-    Err("native save dialog not available".into())
+    Err(AppError::ValidationError("native save dialog not available".into()).to_string())
 }
 
 #[derive(Serialize)]
@@ -297,21 +289,21 @@ pub fn seed_dev_data() -> Result<String, String> {
     // Inserts sample accounts, categories and transactions into the repo DB.
     // Useful for local/dev only; idempotent for simple re-seeding.
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
 
     // Create sample account
-    let acc = crate::db::insert_account(&conn, "Dev Account", None).map_err(|e| format!("insert account: {}", e))?;
+    let acc = crate::db::insert_account(&conn, "Dev Account", None).map_err(|e| AppError::from(e).to_string())?;
 
     // Create sample categories
-    let food = crate::db::insert_category(&conn, "Food", None, None).map_err(|e| format!("insert category: {}", e))?;
-    let transport = crate::db::insert_category(&conn, "Transport", None, None).map_err(|e| format!("insert category: {}", e))?;
-    let groceries = crate::db::insert_category(&conn, "Groceries", None, None).map_err(|e| format!("insert category: {}", e))?;
+    let food = crate::db::insert_category(&conn, "Food", None, None).map_err(|e| AppError::from(e).to_string())?;
+    let transport = crate::db::insert_category(&conn, "Transport", None, None).map_err(|e| AppError::from(e).to_string())?;
+    let groceries = crate::db::insert_category(&conn, "Groceries", None, None).map_err(|e| AppError::from(e).to_string())?;
 
     // Insert some transactions
-    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(food.id.clone()), sub_category_id: None, amount_cents: 12300, memo: Some("Lunch".into()), date: "2026-07-01".into() }).map_err(|e| format!("insert tx: {}", e))?;
-    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(transport.id.clone()), sub_category_id: None, amount_cents: 5000, memo: Some("Bus".into()), date: "2026-07-02".into() }).map_err(|e| format!("insert tx: {}", e))?;
-    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(groceries.id.clone()), sub_category_id: None, amount_cents: 2500, memo: Some("Groceries".into()), date: "2026-07-03".into() }).map_err(|e| format!("insert tx: {}", e))?;
-    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: None, sub_category_id: None, amount_cents: 7000, memo: Some("Misc".into()), date: "2026-07-04".into() }).map_err(|e| format!("insert tx: {}", e))?;
+    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(food.id.clone()), sub_category_id: None, amount_cents: 12300, memo: Some("Lunch".into()), date: "2026-07-01".into() }).map_err(|e| AppError::from(e).to_string())?;
+    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(transport.id.clone()), sub_category_id: None, amount_cents: 5000, memo: Some("Bus".into()), date: "2026-07-02".into() }).map_err(|e| AppError::from(e).to_string())?;
+    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(groceries.id.clone()), sub_category_id: None, amount_cents: 2500, memo: Some("Groceries".into()), date: "2026-07-03".into() }).map_err(|e| AppError::from(e).to_string())?;
+    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: None, sub_category_id: None, amount_cents: 7000, memo: Some("Misc".into()), date: "2026-07-04".into() }).map_err(|e| AppError::from(e).to_string())?;
 
     Ok("seeded".into())
 }
@@ -343,15 +335,15 @@ fn parse_amount_to_cents(s: &str) -> Result<i64, String> {
 pub fn preview_import_csv(csv_text: String) -> Result<ImportPreviewResult, String> {
     // Parse CSV from provided text and validate rows (no DB writes).
     let mut rdr = csv::ReaderBuilder::new().flexible(true).from_reader(csv_text.as_bytes());
-    let headers = rdr.headers().map_err(|e| format!("CSV header error: {}", e))?.clone();
+    let headers = rdr.headers().map_err(|e| AppError::IoError(format!("CSV header error: {}", e)).to_string())?.clone();
     let mut rows: Vec<ImportRowPreview> = Vec::new();
 
     // fetch existing transactions to detect duplicates
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    let existing = crate::db::get_transactions(&conn).map_err(|e| format!("DB query error: {}", e))?;
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    let existing = crate::db::get_transactions(&conn).map_err(|e| AppError::from(e).to_string())?;
     // fetch accounts for name resolution
-    let accounts = crate::db::get_accounts(&conn).map_err(|e| format!("DB query error: {}", e))?;
+    let accounts = crate::db::get_accounts(&conn).map_err(|e| AppError::from(e).to_string())?;
     let name_to_id: std::collections::HashMap<String, String> = accounts.into_iter().map(|a| (a.name.clone(), a.id)).collect();
 
     for (i, result) in rdr.records().enumerate() {
@@ -410,21 +402,21 @@ pub fn preview_import_csv(csv_text: String) -> Result<ImportPreviewResult, Strin
 pub fn apply_import_csv(csv_text: String) -> Result<u64, String> {
     // Parse and write rows inside a DB transaction. On any failure, roll back.
     let mut rdr = csv::ReaderBuilder::new().flexible(true).from_reader(csv_text.as_bytes());
-    let headers = rdr.headers().map_err(|e| format!("CSV header error: {}", e))?.clone();
+    let headers = rdr.headers().map_err(|e| AppError::IoError(format!("CSV header error: {}", e)).to_string())?.clone();
 
     let path = db_path();
-    let mut conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    let mut conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
 
     // fetch accounts for name resolution BEFORE starting transaction
-    let accounts = crate::db::get_accounts(&conn).map_err(|e| format!("DB query error: {}", e))?;
+    let accounts = crate::db::get_accounts(&conn).map_err(|e| AppError::from(e).to_string())?;
     let name_to_id: std::collections::HashMap<String, String> = accounts.iter().map(|a| (a.name.clone(), a.id.clone())).collect();
     let id_set: std::collections::HashSet<String> = accounts.into_iter().map(|a| a.id).collect();
 
-    let tx = conn.transaction().map_err(|e| format!("DB tx begin error: {}", e))?;
+    let tx = conn.transaction().map_err(|e| AppError::DbQuery(format!("DB tx begin error: {}", e)).to_string())?;
     let mut inserted: u64 = 0;
 
     for (row_idx, result) in rdr.records().enumerate() {
-        let record = result.map_err(|e| format!("CSV parse error: {}", e))?;
+        let record = result.map_err(|e| AppError::IoError(format!("CSV parse error: {}", e)).to_string())?;
         let mut acc = None;
         let mut cat = None;
         let mut subcat: Option<String> = None;
@@ -442,7 +434,7 @@ pub fn apply_import_csv(csv_text: String) -> Result<u64, String> {
                     if !v.is_empty() {
                         match parse_amount_to_cents(v) {
                             Ok(c) => amount_cents = Some(c),
-                            Err(e) => return Err(format!("amount parse error: {}", e)),
+                            Err(e) => return Err(AppError::InvalidAmount(e).to_string()),
                         }
                     }
                 }
@@ -460,43 +452,43 @@ pub fn apply_import_csv(csv_text: String) -> Result<u64, String> {
             } else if let Some(id) = name_to_id.get(&a) {
                 Some(id.clone())
             } else {
-                return Err(format!("unknown account name '{}' on row {}", a, row_idx + 1));
+                return Err(AppError::ValidationError(format!("unknown account name '{}' on row {}", a, row_idx + 1)).to_string());
             }
         } else { None };
 
         let ct = crate::db::CreateTransaction { account_id: resolved_account, category_id: cat, sub_category_id: subcat, amount_cents: amount_cents.unwrap(), memo, date: date.unwrap() };
-        crate::db::insert_transaction(&tx, ct).map_err(|e| format!("DB insert error: {}", e))?;
+        crate::db::insert_transaction(&tx, ct).map_err(|e| AppError::from(e).to_string())?;
         inserted += 1;
     }
 
-    tx.commit().map_err(|e| format!("DB tx commit error: {}", e))?;
+    tx.commit().map_err(|e| AppError::DbQuery(format!("DB tx commit error: {}", e)).to_string())?;
     Ok(inserted)
 }
 
 #[command]
 pub fn export_transactions_csv(filter: Option<GetTransactionsFilter>, dest_path: Option<String>) -> Result<String, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    let paged = crate::db::get_transactions_paginated(&conn, filter).map_err(|e| format!("DB query error: {}", e))?;
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    let paged = crate::db::get_transactions_paginated(&conn, filter).map_err(|e| AppError::from(e).to_string())?;
 
     // resolve account id -> name map
-    let accounts = crate::db::get_accounts(&conn).map_err(|e| format!("DB query error: {}", e))?;
+    let accounts = crate::db::get_accounts(&conn).map_err(|e| AppError::from(e).to_string())?;
     let account_map: std::collections::HashMap<String, String> = accounts.into_iter().map(|a| (a.id, a.name)).collect();
     // resolve subcategory id -> name map
-    let subcategories = crate::db::get_subcategories(&conn).map_err(|e| format!("DB query error: {}", e))?;
+    let subcategories = crate::db::get_subcategories(&conn).map_err(|e| AppError::from(e).to_string())?;
     let sub_map: std::collections::HashMap<String, String> = subcategories.into_iter().map(|s| (s.id, s.name)).collect();
 
     let out_path = if let Some(p) = dest_path {
         std::path::PathBuf::from(p)
     } else {
         let out_dir = directories::ProjectDirs::from("com", "example", "ClinchrFT").unwrap().data_dir().to_path_buf();
-        std::fs::create_dir_all(&out_dir).map_err(|e| format!("create dir error: {}", e))?;
+        std::fs::create_dir_all(&out_dir).map_err(|e| AppError::IoError(format!("create dir error: {}", e)).to_string())?;
         let fname = format!("transactions-{}.csv", chrono::Utc::now().format("%Y%m%d%H%M%S"));
         out_dir.join(fname)
     };
 
-    let mut wtr = csv::Writer::from_path(&out_path).map_err(|e| format!("CSV write error: {}", e))?;
-    wtr.write_record(&["Transaction ID","Date","Account","Category","SubCategory","Memo","Amount"]).map_err(|e| format!("CSV write error: {}", e))?;
+    let mut wtr = csv::Writer::from_path(&out_path).map_err(|e| AppError::IoError(format!("CSV write error: {}", e)).to_string())?;
+    wtr.write_record(&["Transaction ID","Date","Account","Category","SubCategory","Memo","Amount"]).map_err(|e| AppError::IoError(format!("CSV write error: {}", e)).to_string())?;
     for r in paged.items.iter() {
         let account_name = match &r.account_id {
             Some(id) => account_map.get(id).cloned().unwrap_or_default(),
@@ -507,28 +499,28 @@ pub fn export_transactions_csv(filter: Option<GetTransactionsFilter>, dest_path:
             None => String::new(),
         };
         let amount = format_cents_to_dollars(r.amount_cents);
-        wtr.write_record(&[&r.id, &r.date, &account_name, &r.category_id.clone().unwrap_or_default(), &sub_name, &r.memo.clone().unwrap_or_default(), &amount]).map_err(|e| format!("CSV write error: {}", e))?;
+        wtr.write_record(&[&r.id, &r.date, &account_name, &r.category_id.clone().unwrap_or_default(), &sub_name, &r.memo.clone().unwrap_or_default(), &amount]).map_err(|e| AppError::IoError(format!("CSV write error: {}", e)).to_string())?;
     }
-    wtr.flush().map_err(|e| format!("CSV flush error: {}", e))?;
+    wtr.flush().map_err(|e| AppError::IoError(format!("CSV flush error: {}", e)).to_string())?;
     Ok(out_path.to_string_lossy().to_string())
 }
 
 #[command]
 pub fn export_transactions_csv_data(filter: Option<GetTransactionsFilter>) -> Result<String, String> {
     let path = db_path();
-    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    let paged = crate::db::get_transactions_paginated(&conn, filter).map_err(|e| format!("DB query error: {}", e))?;
+    let conn = open_db(&path).map_err(|e| AppError::DbOpen(e.to_string()).to_string())?;
+    let paged = crate::db::get_transactions_paginated(&conn, filter).map_err(|e| AppError::from(e).to_string())?;
 
     // resolve account id -> name map
-    let accounts = crate::db::get_accounts(&conn).map_err(|e| format!("DB query error: {}", e))?;
+    let accounts = crate::db::get_accounts(&conn).map_err(|e| AppError::from(e).to_string())?;
     let account_map: std::collections::HashMap<String, String> = accounts.into_iter().map(|a| (a.id, a.name)).collect();
 
     // resolve subcategory id -> name map
-    let subcategories = crate::db::get_subcategories(&conn).map_err(|e| format!("DB query error: {}", e))?;
+    let subcategories = crate::db::get_subcategories(&conn).map_err(|e| AppError::from(e).to_string())?;
     let sub_map: std::collections::HashMap<String, String> = subcategories.into_iter().map(|s| (s.id, s.name)).collect();
 
     let mut wtr = csv::Writer::from_writer(Vec::new());
-    wtr.write_record(&["Transaction ID","Date","Account","Category","SubCategory","Memo","Amount"]).map_err(|e| format!("CSV write error: {}", e))?;
+    wtr.write_record(&["Transaction ID","Date","Account","Category","SubCategory","Memo","Amount"]).map_err(|e| AppError::IoError(format!("CSV write error: {}", e)).to_string())?;
     for r in paged.items.iter() {
         let account_name = match &r.account_id {
             Some(id) => account_map.get(id).cloned().unwrap_or_default(),
@@ -539,11 +531,11 @@ pub fn export_transactions_csv_data(filter: Option<GetTransactionsFilter>) -> Re
             None => String::new(),
         };
         let amount = format_cents_to_dollars(r.amount_cents);
-        wtr.write_record(&[&r.id, &r.date, &account_name, &r.category_id.clone().unwrap_or_default(), &sub_name, &r.memo.clone().unwrap_or_default(), &amount]).map_err(|e| format!("CSV write error: {}", e))?;
+        wtr.write_record(&[&r.id, &r.date, &account_name, &r.category_id.clone().unwrap_or_default(), &sub_name, &r.memo.clone().unwrap_or_default(), &amount]).map_err(|e| AppError::IoError(format!("CSV write error: {}", e)).to_string())?;
     }
-    wtr.flush().map_err(|e| format!("CSV flush error: {}", e))?;
-    let data = wtr.into_inner().map_err(|e| format!("CSV into_inner error: {}", e))?;
-    String::from_utf8(data).map_err(|e| format!("CSV utf8 error: {}", e))
+    wtr.flush().map_err(|e| AppError::IoError(format!("CSV flush error: {}", e)).to_string())?;
+    let data = wtr.into_inner().map_err(|e| AppError::IoError(format!("CSV into_inner error: {}", e)).to_string())?;
+    String::from_utf8(data).map_err(|e| AppError::IoError(format!("CSV utf8 error: {}", e)).to_string())
 }
 
 fn format_cents_to_dollars(cents: i64) -> String {
@@ -561,7 +553,7 @@ fn format_cents_to_dollars(cents: i64) -> String {
 #[command]
 pub fn create_backup(dest_path: String) -> Result<String, String> {
     let src = db_path();
-    fs::copy(&src, &dest_path).map_err(|e| format!("backup copy error: {}", e))?;
+    fs::copy(&src, &dest_path).map_err(|e| AppError::IoError(format!("backup copy error: {}", e)).to_string())?;
     Ok(dest_path)
 }
 
@@ -570,14 +562,14 @@ pub fn restore_backup(src_path: String) -> Result<(), String> {
     let dst = db_path();
     let backup = dst.with_extension("bak");
     // make a backup of current DB
-    fs::copy(&dst, &backup).map_err(|e| format!("backup current db failed: {}", e))?;
+    fs::copy(&dst, &backup).map_err(|e| AppError::IoError(format!("backup current db failed: {}", e)).to_string())?;
     // attempt to copy new DB in place
     match fs::copy(&src_path, &dst) {
         Ok(_) => Ok(()),
         Err(e) => {
             // attempt rollback
             let _ = fs::copy(&backup, &dst);
-            Err(format!("restore failed: {}", e))
+            Err(AppError::IoError(format!("restore failed: {}", e)).to_string())
         }
     }
 }

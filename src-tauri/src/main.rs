@@ -2,6 +2,8 @@
 
 mod commands;
 mod db;
+mod error;
+mod profiling;
 
 fn main() {
     tauri::Builder::default()

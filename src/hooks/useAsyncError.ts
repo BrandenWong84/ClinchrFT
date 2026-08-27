@@ -1,24 +1,38 @@
 import { useState } from 'react'
+import { getErrorMessage } from '../utils/parse-error'
 
 /**
  * Custom hook for centralized error handling in async operations.
  * Provides error state management with user-friendly error message mapping.
+ * 
+ * Maps structured backend error codes ("ERR_*:...") to localized user messages.
+ * Fallback to legacy error string patterns for backward compatibility.
  */
 export function useAsyncError() {
   const [error, setError] = useState<string | null>(null)
 
   /**
    * Maps backend error messages to user-friendly messages.
-   * Common database and API errors are translated to plain language.
+   * First tries to parse structured error codes ("ERR_*:..." format).
+   * Falls back to legacy error pattern matching for backward compatibility.
    */
   function mapError(msg: string): string {
     if (!msg) return 'An unknown error occurred'
 
-    // Foreign key constraints
-    if (msg.includes('FOREIGN KEY constraint failed')) {
-      return 'Referenced account or category not found'
+    // Try new structured error code format (ERR_*:...)
+    try {
+      const friendlyMsg = getErrorMessage(msg)
+      if (friendlyMsg !== 'An unexpected error occurred') {
+        // getErrorMessage succeeded; use it unless it fell back to UNKNOWN
+        return friendlyMsg
+      }
+    } catch (e) {
+      // getErrorMessage threw; fall through to legacy patterns
     }
-    if (msg.includes('Foreign key constraint failed')) {
+
+    // Legacy error pattern matching (for backward compatibility)
+    // Foreign key constraints
+    if (msg.includes('FOREIGN KEY constraint failed') || msg.includes('Foreign key constraint failed')) {
       return 'Referenced account or category not found'
     }
 

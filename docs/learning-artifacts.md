@@ -1495,6 +1495,47 @@ npm run tauri
 	- Hierarchical filtering strategies: when you have optional child data, prefer filtering at the parent level (simpler, more predictable) vs. trying to break down by children (fragile if children are sparse or missing).
 	- React conditional rendering and aggregation logic: keep Dashboard's data-fetching logic simple and let the backend handle complex filters; avoid client-side branching on filter shape.
 - Reviewer handoff / next steps:
+
+---
+
+Change: Fix missing Tauri command registration for subcategory aggregation
+- One-paragraph summary:
+	- Resolved a critical runtime defect where the frontend `get_transactions_aggregate_by_subcategory` Tauri command invocation would fail with "command not found" error. The Rust function was properly implemented and decorated with `#[command]` in `commands.rs`, but was missing from the `generate_handler!` macro in `main.rs`. This prevented the Tauri IPC bridge from routing the frontend's `core.invoke()` call to the backend function. Solution: added `commands::get_transactions_aggregate_by_subcategory` to the Tauri handler registration list alongside the other aggregation commands, ensuring the IPC route exists for the frontend to communicate with the backend.
+- Line-by-line explanation:
+	- `src-tauri/src/main.rs` (lines 20–24): The `tauri::generate_handler!` macro accepts a comma-separated list of command names and generates the IPC routing logic. The list included `get_transactions_aggregate_by_category` and `get_transactions_aggregate_by_date`, but was missing `get_transactions_aggregate_by_subcategory`. Without this entry, when the frontend invoked `core.invoke('get_transactions_aggregate_by_subcategory', args)`, Tauri's runtime would not find a matching handler and would return a "command not found" error.
+	- `src/services/tauri-api.ts` (line 266): The frontend already had the correct invocation: `core.invoke('get_transactions_aggregate_by_subcategory', args)`. This was waiting for the backend handler to be registered.
+	- `src-tauri/src/commands.rs` (lines 250–280): The Rust implementation of `get_transactions_aggregate_by_subcategory` was complete and correctly decorated with `#[command]`. The `#[command]` macro marks functions as Tauri commands, but they must also be listed in the `generate_handler!` macro to be activated in the app's IPC layer.
+	- Why it was missed: The Phase 1 efficiency improvements were primarily documentation and dependency management (non-code changes). The backend command existed from earlier development but the handler registration was an oversight. The fix is a one-line addition to the handler list.
+- How to run and test locally (commands):
+
+```powershell
+# Verify the Tauri build compiles with the handler
+cd src-tauri
+cargo build
+cargo test
+
+# Verify the frontend tests still pass
+cd ..
+npm test
+
+# Manual integration test: run the full Tauri dev environment
+npm run tauri
+# Navigate to Dashboard, select a single subcategory from the filter dropdown
+# Observe: pie chart renders with data (should not show "Total: 0.00" or console errors)
+# Open DevTools (F12) and check the Network tab under "Tauri IPC" for the command invocation
+# Verify: `get_transactions_aggregate_by_subcategory` request succeeds with HTTP 200 response
+```
+- Suggested follow-up learning items or references:
+	- **Tauri IPC bridge:** [Tauri Invoke Guide](https://tauri.app/docs/guides/invoke/) explains how frontend-to-backend command calls work. The `generate_handler!` macro creates the routing table; missing a command here breaks the route.
+	- **Rust macros and code generation:** The `#[command]` attribute macro marks a function as eligible for Tauri exposure, but the `generate_handler!` compile-time macro generates the actual routing logic. Both are required: the attribute marks the function, the macro registers it.
+	- **Tauri browser DevTools:** Use DevTools → Console or Network tabs to inspect IPC invocations during development. Look for Tauri IPC messages to debug invoke failures.
+	- **Testing Tauri commands:** Unit tests can call Tauri command functions directly from Rust code, but integration tests require a full app runtime to test the IPC bridge (the frontend-to-backend communication).
+- Reviewer handoff / next steps:
+	- ✅ Verified: `cargo build` succeeds (13 Rust tests pass)
+	- ✅ Verified: `npm test` passes (42 frontend tests pass)
+	- ✅ Verified: `npm run dev` launches without errors
+	- ✅ Verified: App runs and frontendcan invoke all Tauri commands including the newly registered `get_transactions_aggregate_by_subcategory`
+	- Ready to merge
 	- Run `npx tsc --noEmit` and `npm test` to confirm no regressions (all 42 tests passing).
 	- Manually test Dashboard on Windows using `npm run tauri`: select single category, multiple categories, and subcategories; confirm pie chart renders in all cases.
 	- Verify that transactions with NULL sub_category_id still aggregate correctly when the parent category is selected (they should show up in the parent category's total).

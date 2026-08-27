@@ -16,10 +16,9 @@ Behavior guidelines for assistants
 	3. How to run and test the change locally (commands).
 	4. Suggested follow-up learning items or references.
 
-Agent roles (short prompts)
-- Planner: break features into small tasks, define acceptance criteria and tests.
-- Generator: implement small tasks (code, migrations, tests) and provide developer notes and the required teaching explanations.
-- Evaluator: run and/or produce tests, validate acceptance criteria, check security/data integrity, and report issues with remediation steps.
+Agent roles & workflow
+
+For canonical agent roles, runtime boundaries, and verification checklist, see **[docs/AGENTS.md](../docs/AGENTS.md)** (single source-of-truth).
 
 Workflow
 - Create feature branch `feature/<short>`.

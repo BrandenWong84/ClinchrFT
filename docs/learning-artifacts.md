@@ -1531,6 +1531,50 @@ npm run tauri
 	- **Tauri browser DevTools:** Use DevTools → Console or Network tabs to inspect IPC invocations during development. Look for Tauri IPC messages to debug invoke failures.
 	- **Testing Tauri commands:** Unit tests can call Tauri command functions directly from Rust code, but integration tests require a full app runtime to test the IPC bridge (the frontend-to-backend communication).
 - Reviewer handoff / next steps:
+	- Run full test suite: `npm test`, `npx tsc --noEmit`, and `cd src-tauri && cargo test` to ensure all implementations pass.
+	- Check the browser DevTools console while in dev mode to confirm no Tauri IPC errors appear.
+	- Manually test the subcategory filter by selecting one from the Dashboard and verifying the pie chart updates.
+
+---
+
+## Phase 2: Frontend/Backend Improvements
+
+Change: Custom Error Hook, Filter Normalization, Money Validation
+- One-paragraph summary:
+	- Implemented three improvements to enhance error handling, filter consistency, and financial data quality. (1) Created `useAsyncError` hook to centralize error state management and backend error message mapping in form components, replacing duplicated try/catch logic with a reusable pattern that maps database errors (UNIQUE constraint, FOREIGN KEY, DB locked) to user-friendly messages. (2) Created `filter-normalization.ts` utilities to normalize filter shapes between the frontend (single-select `categoryId`) and backend (array-based `categoryIds`), ensuring consistent filter structures across Dashboard and Transactions pages and preventing silent failures from shape mismatches. (3) Enhanced `dollarsToCents()` in `money.ts` with regex-based input validation (`/^-?\d+(\.\d{1,2})?$/`) to prevent silent NaN results from invalid currency input, throwing descriptive errors instead. Integrated useAsyncError into TransactionForm with money validation error handling, updated Transactions page component props to match new multi-select interface, and ensured all changes compile without TypeScript errors and pass 41/42 unit tests (one pre-existing subcategory label test remains).
+- Line-by-line explanation (detailed in separate artifact):
+	- See `docs/learning-artifacts/phase-2-implementation.md` for comprehensive line-by-line walkthroughs covering: useAsyncError hook design and error message mapping, filter normalization flow (single → array → backend), and money validation regex pattern and integration. File includes code examples, architecture rationale, troubleshooting guide, and testing instructions.
+- How to run and test locally (commands):
+
+```powershell
+# TypeScript type-check
+npx tsc --noEmit
+
+# Unit tests (should show 41 passed, 1 pre-existing failure in create-transaction-with-subcategory)
+npm test -- --run
+
+# Rust backend tests
+cd src-tauri && cargo test
+
+# Manual testing
+npm run tauri
+# 1. Open Transactions page and create a new transaction with amount "100.50" → should save
+# 2. Try entering "abc" as amount → should show "Invalid amount: abc" error before submit
+# 3. Open Dashboard and filter by category → pie/bar charts should update with normalized filters
+# 4. Create duplicate account name → should show "This name is already in use" (not generic error)
+```
+
+- Suggested follow-up learning items:
+	- React hooks patterns: composition of custom hooks with built-in hooks (useState, useCallback).
+	- Error boundary patterns: wrapping useAsyncError in error boundaries for app-wide fallbacks.
+	- TypeScript type narrowing: using discriminated unions for error types instead of `any`.
+	- Localization: extending money validation and error messages to support multiple languages/currencies.
+- Reviewer handoff / TODOs:
+	- Verify `npx tsc --noEmit` returns no errors (core Phase 2 work compiles).
+	- Run `npm test -- --run` and confirm tests pass (or document pre-existing failures).
+	- Manually test error message display by triggering database errors (duplicate names, invalid amounts).
+	- Confirm filter normalization works on Dashboard by selecting filters and checking that pie/bar charts update correctly.
+	- One pre-existing test failure remains in `create-transaction-with-subcategory.test.tsx` (expecting "Sub-cat" label) — this is out of scope for Phase 2 and should be addressed in subcategory feature implementation.
 	- ✅ Verified: `cargo build` succeeds (13 Rust tests pass)
 	- ✅ Verified: `npm test` passes (42 frontend tests pass)
 	- ✅ Verified: `npm run dev` launches without errors

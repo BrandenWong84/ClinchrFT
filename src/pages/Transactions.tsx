@@ -6,6 +6,7 @@ import TransactionForm from '../components/TransactionForm'
 import TransactionFilters from '../components/TransactionFilters'
 import ImportPreview from '../components/ImportPreview'
 import { exportTransactionsCsv, exportTransactionsCsvData } from '../services/tauri-api'
+import { normalizeFilterForBackend } from '../lib/filter-normalization'
 import { detectTauriDialog, invokeSafely } from '../services/tauri-helpers'
 
 const LAST_ACCOUNT_KEY = 'clinchrft:lastAccountId'
@@ -138,7 +139,10 @@ export default function TransactionsPage() {
         limit: p?.limit ?? limit,
         offset: p?.offset ?? offset,
       }
-      const res = await getTransactionsPaged(f)
+      // Normalize filter shape before sending to backend
+      const normalized = normalizeFilterForBackend(f)
+      const filterPayload = { ...normalized, accountId: f.accountId, limit: f.limit, offset: f.offset }
+      const res = await getTransactionsPaged(filterPayload as any)
       setTransactions(res.items)
       setTotal(res.total)
       setLimit(res.limit)
@@ -159,10 +163,12 @@ export default function TransactionsPage() {
           onEndDateChange={d => { setEndDate(d) }}
           accounts={accountsList}
           categories={categoriesList}
+          subcategories={[]}
           accountId={selectedAccountId}
-          categoryId={selectedCategoryId}
-          onAccountChange={id => { setSelectedAccountId(id || ''); localStorage.setItem(LAST_ACCOUNT_KEY, id || '') }}
-          onCategoryChange={id => setSelectedCategoryId(id)}
+          categoryIds={selectedCategoryId ? [selectedCategoryId] : []}
+          subCategoryIds={[]}
+          onAccountChange={(id: string | undefined) => { setSelectedAccountId(id || ''); localStorage.setItem(LAST_ACCOUNT_KEY, id || '') }}
+          onCategoryFilterChange={({ categoryIds, subCategoryIds }: { categoryIds: string[]; subCategoryIds: string[] }) => { setSelectedCategoryId(categoryIds[0] || undefined) }}
           onApply={() => { setOffset(0); fetchTransactions({ start: startDate, end: endDate, accountId: selectedAccountId || undefined, categoryId: selectedCategoryId, limit, offset: 0 }) }}
           onClear={() => { setStartDate(undefined); setEndDate(undefined); setSelectedCategoryId(undefined); setOffset(0); fetchTransactions({ start: undefined, end: undefined, accountId: selectedAccountId || undefined, categoryId: undefined, limit, offset: 0 }) }}
         />

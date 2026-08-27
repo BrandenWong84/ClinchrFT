@@ -1,5 +1,6 @@
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { renderWithRouter } from './test-utils'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // Mock the tauri-api module so we can control responses
@@ -7,6 +8,7 @@ var mockGetTransactions: any
 var mockGetTransactionsPaged: any
 var mockGetAccounts: any
 var mockGetCategories: any
+var mockListSubcategories: any
 var mockCreateAccount: any
 var mockCreateTransaction: any
 var mockUpdateTransaction: any
@@ -17,6 +19,7 @@ vi.mock('../src/services/tauri-api', () => {
   mockGetTransactionsPaged = vi.fn(async () => ({ items: [], total: 0, limit: 50, offset: 0 }))
   mockGetAccounts = vi.fn(async () => [{ id: 'real-1', name: 'Real' }])
   mockGetCategories = vi.fn(async () => [])
+  mockListSubcategories = vi.fn(async () => [])
   mockCreateAccount = vi.fn(async (name: string) => ({ id: 'real-1', name }))
   mockCreateTransaction = vi.fn(async (tx: any) => ({ ...tx, id: 't1' }))
   mockUpdateTransaction = vi.fn()
@@ -27,6 +30,7 @@ vi.mock('../src/services/tauri-api', () => {
     getTransactionsPaged: mockGetTransactionsPaged,
     getAccounts: mockGetAccounts,
     getCategories: mockGetCategories,
+    listSubcategories: mockListSubcategories,
     createAccount: mockCreateAccount,
     createTransaction: mockCreateTransaction,
     updateTransaction: mockUpdateTransaction,
@@ -48,7 +52,7 @@ describe('Transactions page', () => {
     // ensure mocked getAccounts returns a different id
     mockGetAccounts.mockResolvedValue([{ id: 'real-1', name: 'Real Account' }])
 
-    render(<TransactionsPage />)
+    renderWithRouter(<TransactionsPage />)
 
     // wait for load to finish and the select to appear
     await waitFor(() => expect(screen.getByText(/Transactions/i)).toBeTruthy())
@@ -68,7 +72,7 @@ describe('Transactions page', () => {
 
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {})
 
-    render(<TransactionsPage />)
+    renderWithRouter(<TransactionsPage />)
 
     // open form
     await waitFor(() => expect(screen.getByText(/Add Transaction/i)).toBeTruthy())

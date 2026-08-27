@@ -29,9 +29,24 @@ html, body, #root { font-family: "Segoe UI", Arial, sans-serif; }
 .ml-8 { margin-left: 8px; }
 .gap-8 { gap: 8px; }
 
+/* Small spacing helpers (5px) */
+.ml-2 { margin-left: 5px; }
+.mr-2 { margin-right: 5px; }
+
+/* Ensure adjacent buttons have a small gap by default */
+.btn + .btn { margin-left: 5px; }
+
 /* Layout */
 .app-container { padding: 24px; }
 .row { display: flex; gap: 12px; align-items: center; }
+
+.filters-row { align-items: flex-start }
+.filters-left { display: flex; flex-direction: column; gap: 8px; flex: 0 0 200px }
+.category-multiselect { flex: 1 }
+.category-multiselect .category-tree { max-height: 220px; overflow: auto }
+
+.page-header { display:flex; align-items:center; justify-content:space-between }
+.page-header .header-actions { display:flex; gap:8px; align-items:center }
 .flex { display:flex }
 .center { display:flex; align-items:center; justify-content:center }
 
@@ -46,6 +61,8 @@ html, body, #root { font-family: "Segoe UI", Arial, sans-serif; }
 
 /* Table */
 .table-full { width:100%; border-collapse:collapse }
+
+.table-full th, .table-full td { padding: 6px 8px; text-align: left; vertical-align: top }
 
 .text-right { text-align: right }
 .small-muted { font-size:12px; color:#666 }

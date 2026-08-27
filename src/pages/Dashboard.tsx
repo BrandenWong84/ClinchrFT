@@ -3,6 +3,7 @@ import VisualizationToolbar from '../components/VisualizationToolbar'
 import PieChartView from '../components/PieChartView'
 import StackedBarView from '../components/StackedBarView'
 import { useFilters } from '../lib/filters'
+import { normalizeFilterForBackend } from '../lib/filter-normalization'
 import { getTransactionsAggregateByCategory, getTransactionsAggregateByDate, getCategories, listSubcategories, getTransactionsAggregateBySubcategory } from '../services/tauri-api'
 import { seedDevData } from '../services/tauri-api'
 
@@ -22,12 +23,16 @@ export default function DashboardPage() {
     // fetch category aggregates
     const doFetch = async () => {
       try {
+        // Normalize filter shape before sending to backend
+        const normalized = normalizeFilterForBackend(filters)
         // Always use category aggregates to avoid empty results when transactions lack sub_category_id
-        const cat = await getTransactionsAggregateByCategory(filters)
+        const cat = await getTransactionsAggregateByCategory(normalized)
         setCatAgg(cat)
       } catch (_) { setCatAgg([]) }
       try {
-        const dateAggRes = await getTransactionsAggregateByDate(filters, bucket)
+        // Normalize filter shape before sending to backend
+        const normalized = normalizeFilterForBackend(filters)
+        const dateAggRes = await getTransactionsAggregateByDate(normalized, bucket)
         setDateAgg(dateAggRes)
       } catch (_) { setDateAgg([]) }
     }

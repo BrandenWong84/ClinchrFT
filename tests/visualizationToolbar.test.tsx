@@ -22,7 +22,7 @@ test('VisualizationToolbar renders and calls callbacks', async () => {
   fireEvent.click(stackedBtn)
   expect(onToggle).toHaveBeenCalledWith('stacked')
   const selects = screen.getAllByRole('combobox')
-  const bucketSelect = selects[1]
+  const bucketSelect = selects[0]
   fireEvent.change(bucketSelect, { target: { value: 'week' } })
   expect(onBucket).toHaveBeenCalledWith('week')
 })

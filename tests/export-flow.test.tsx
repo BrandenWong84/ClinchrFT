@@ -1,5 +1,6 @@
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { renderWithRouter } from './test-utils'
 import { vi, describe, it, beforeEach, afterEach, expect } from 'vitest'
 
 // Mock the tauri-api module used by the Transactions page
@@ -12,6 +13,7 @@ vi.mock('../src/services/tauri-api', () => ({
   getTransactionsPaged: async () => ({ items: [], total: 0, limit: 50, offset: 0 }),
   getAccounts: getAccountsMock,
   getCategories: getCategoriesMock,
+  listSubcategories: async () => [],
   exportTransactionsCsv: exportMock,
   exportTransactionsCsvData: exportDataMock,
   previewImportCsv: async () => [],
@@ -54,7 +56,7 @@ describe('Export flow', () => {
     ;(globalThis as any).showSaveFilePicker = vi.fn(async () => handle)
 
     const { default: TransactionsPage } = await import('../src/pages/Transactions')
-    render(React.createElement(TransactionsPage))
+    renderWithRouter(React.createElement(TransactionsPage))
 
     // wait for accounts to load (component mount triggers getAccounts)
     await waitFor(() => expect(getAccountsMock).toHaveBeenCalled())

@@ -67,11 +67,13 @@ export default function StackedBarView({ data, categoriesMap }: { data: { bucket
   }, [categories])
 
   const isTest = typeof process !== 'undefined' && (process.env.NODE_ENV === 'test' || process.env.VITEST)
+  const total = data.reduce((s,d)=>s + (d.totalAmountCents||0), 0)
 
   return (
     <div className="chart-h-420">
       <h3>Trends</h3>
       <div className="small-muted">Legend — click to toggle series</div>
+      <div className="mb-12">Total: {centsToDollars(total)}</div>
       {isTest ? (
         <div>
           <BarChart width={600} height={300} data={chartData} stackOffset="sign">

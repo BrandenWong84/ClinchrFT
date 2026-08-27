@@ -71,12 +71,6 @@ export default function PieChartView({ data, categoriesMap }: { data: { category
       <div className="mb-12">Total: {centsToDollars(total)}</div>
       {/* Legend buttons are rendered once below via CustomLegend; remove inline duplicates */}
       <div className="chart-inner">
-        <div className="chart-absolute-center">
-          <div className="chart-total-center">
-            <div className="chart-total-value">{centsToDollars(total)}</div>
-            <div className="small-muted">Total</div>
-          </div>
-        </div>
         {isTest ? (
           <div>
             <PieChart width={300} height={200}>

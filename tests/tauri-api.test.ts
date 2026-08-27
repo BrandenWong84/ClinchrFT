@@ -69,6 +69,44 @@ describe('tauri-api (dev-safe wrapper)', () => {
     expect(created.id).toBe('2')
   })
 
+  it('forwards account/category/subcategory wrappers to Tauri invoke', async () => {
+    ;(globalThis as any).__TAURI_INTERNALS__ = {}
+    mockInvoke.mockImplementation(async (cmd: string, args?: any) => {
+      if (cmd === 'create_account') return { id: 'a1', name: args.name }
+      if (cmd === 'update_account') return { id: args.id, name: args.name ?? 'x' }
+      if (cmd === 'create_category') return { id: 'c1', name: args.name }
+      if (cmd === 'update_category') return { id: args.id, name: args.name ?? 'cx' }
+      if (cmd === 'create_subcategory') return { id: 's1', categoryId: args.category_id, name: args.name }
+      if (cmd === 'update_subcategory') return { id: args.id, categoryId: args.category_id ?? 'c1', name: args.name ?? 'sx' }
+      return null
+    })
+
+    const api = await import('../src/services/tauri-api.js')
+    const ca = await api.createAccount('Acct', 'n')
+    expect(mockInvoke).toHaveBeenCalledWith('create_account', { name: 'Acct', notes: 'n' })
+    expect(ca.id).toBe('a1')
+
+    const ua = await api.updateAccount('a1', { name: 'Acct2' })
+    expect(mockInvoke).toHaveBeenCalledWith('update_account', { id: 'a1', name: 'Acct2' })
+    expect(ua.name).toBe('Acct2')
+
+    const cc = await api.createCategory({ name: 'Cat', parentId: null })
+    expect(mockInvoke).toHaveBeenCalledWith('create_category', { name: 'Cat', parent_id: null, notes: undefined })
+    expect(cc.id).toBe('c1')
+
+    const uc = await api.updateCategory({ id: 'c1', name: 'Cat2' })
+    expect(mockInvoke).toHaveBeenCalledWith('update_category', { id: 'c1', name: 'Cat2' })
+    expect(uc.name).toBe('Cat2')
+
+    const sc = await api.createSubcategory({ categoryId: 'c1', name: 'Sub' })
+    expect(mockInvoke).toHaveBeenCalledWith('create_subcategory', expect.objectContaining({ category_id: 'c1', name: 'Sub', notes: undefined }))
+    expect(sc.id).toBe('s1')
+
+    const us = await api.updateSubcategory({ id: 's1', name: 'Sub2' })
+    expect(mockInvoke).toHaveBeenCalledWith('update_subcategory', { id: 's1', name: 'Sub2' })
+    expect(us.name).toBe('Sub2')
+  })
+
   it('detects Tauri when only globalThis.__TAURI_INTERNALS__ is present', async () => {
     delete (globalThis as any).window
     ;(globalThis as any).__TAURI_INTERNALS__ = {}

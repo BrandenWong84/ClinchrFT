@@ -3,6 +3,7 @@ import type { Transaction } from '../types/index'
 import type { Category } from '../types/index'
 import { dollarsToCents, centsToDollars } from '../lib/money'
 import { getCategories } from '../services/tauri-api'
+import { useAsyncError } from '../hooks/useAsyncError'
 
 type Props = {
   initial?: Partial<Transaction>
@@ -18,10 +19,18 @@ export default function TransactionForm({ initial = {}, onCancel, onSave, select
   const [amount, setAmount] = useState(initial.amountCents !== undefined ? centsToDollars(initial.amountCents) : '')
   const [memo, setMemo] = useState(initial.memo || '')
   const [date, setDate] = useState(initial.date || '')
+  const { error, handleError, clearError } = useAsyncError()
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    const amountCents = dollarsToCents(amount)
+    clearError()
+    let amountCents: number
+    try {
+      amountCents = dollarsToCents(amount)
+    } catch (err) {
+      handleError(err)
+      return
+    }
     // accountId is provided by parent via selectedAccountId; fall back to initial.accountId if parent didn't pass one
     const resolvedAccountId = typeof selectedAccountId !== 'undefined' ? selectedAccountId : (initial.accountId ?? '')
     const payload = {
@@ -61,6 +70,7 @@ export default function TransactionForm({ initial = {}, onCancel, onSave, select
       <label>Amount
         <input value={amount} onChange={e => setAmount(e.target.value)} placeholder="123.45" required />
       </label>
+      {error ? <div className="error">{error}</div> : null}
       <label>Date
         <input type="date" value={date} onChange={e => setDate(e.target.value)} required />
       </label>

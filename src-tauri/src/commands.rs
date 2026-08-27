@@ -2,7 +2,7 @@ use tauri::command;
 use std::path::PathBuf;
 
 
-use crate::db::{open_db, CreateTransaction, UpdateTransaction, TransactionRow, AccountRow, CategoryRow, GetTransactionsFilter, PaginatedTransactions};
+use crate::db::{open_db, CreateTransaction, UpdateTransaction, TransactionRow, AccountRow, CategoryRow, GetTransactionsFilter, PaginatedTransactions, SubCategoryRow};
 use serde::Serialize;
 use csv;
 use std::fs;
@@ -85,7 +85,11 @@ pub fn delete_transaction(id: String) -> Result<(), String> {
 pub fn get_accounts() -> Result<Vec<AccountRow>, String> {
     let path = db_path();
     let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    crate::db::get_accounts(&conn).map_err(|e| format!("DB query error: {}", e))
+    {
+        let v = crate::db::get_accounts(&conn).map_err(|e| format!("DB query error: {}", e))?;
+        let filtered = v.into_iter().filter(|a| a.deleted_at.is_none()).collect::<Vec<_>>();
+        Ok(filtered)
+    }
 }
 
 #[command]
@@ -96,10 +100,100 @@ pub fn create_account(name: String, notes: Option<String>) -> Result<AccountRow,
 }
 
 #[command]
+pub fn update_account(id: String, name: Option<String>, notes: Option<Option<String>>) -> Result<AccountRow, String> {
+    let path = db_path();
+    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    match crate::db::update_account(&conn, &id, name, notes).map_err(|e| format!("DB update error: {}", e))? {
+        Some(row) => Ok(row),
+        None => Err("not found".into()),
+    }
+}
+
+#[command]
+pub fn delete_account(id: String) -> Result<(), String> {
+    let path = db_path();
+    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    crate::db::delete_account(&conn, &id).map_err(|e| format!("DB delete error: {}", e))
+}
+
+#[command]
 pub fn get_categories() -> Result<Vec<CategoryRow>, String> {
     let path = db_path();
     let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    crate::db::get_categories(&conn).map_err(|e| format!("DB query error: {}", e))
+    {
+        let v = crate::db::get_categories(&conn).map_err(|e| format!("DB query error: {}", e))?;
+        let filtered = v.into_iter().filter(|c| c.deleted_at.is_none()).collect::<Vec<_>>();
+        Ok(filtered)
+    }
+}
+
+#[command]
+pub fn create_category(name: String, parent_id: Option<String>, notes: Option<String>) -> Result<CategoryRow, String> {
+    let path = db_path();
+    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    crate::db::insert_category(&conn, &name, parent_id, notes).map_err(|e| format!("DB insert error: {}", e))
+}
+
+#[command]
+pub fn update_category(id: String, name: Option<String>, parent_id: Option<Option<String>>, notes: Option<Option<String>>) -> Result<CategoryRow, String> {
+    let path = db_path();
+    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    match crate::db::update_category(&conn, &id, name, parent_id, notes).map_err(|e| format!("DB update error: {}", e))? {
+        Some(row) => Ok(row),
+        None => Err("not found".into()),
+    }
+}
+
+#[command]
+pub fn delete_category(id: String) -> Result<(), String> {
+    let path = db_path();
+    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    crate::db::delete_category(&conn, &id).map_err(|e| format!("DB delete error: {}", e))
+}
+
+#[command]
+pub fn list_subcategories() -> Result<Vec<SubCategoryRow>, String> {
+    let path = db_path();
+    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    {
+        let v = crate::db::get_subcategories(&conn).map_err(|e| format!("DB query error: {}", e))?;
+        let filtered = v.into_iter().filter(|s| s.deleted_at.is_none()).collect::<Vec<_>>();
+        Ok(filtered)
+    }
+}
+
+#[command]
+pub fn get_subcategory(id: String) -> Result<SubCategoryRow, String> {
+    let path = db_path();
+    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    match crate::db::get_subcategory(&conn, &id).map_err(|e| format!("DB query error: {}", e))? {
+        Some(row) => Ok(row),
+        None => Err("not found".into()),
+    }
+}
+
+#[command]
+pub fn create_subcategory(category_id: String, name: String, notes: Option<String>) -> Result<SubCategoryRow, String> {
+    let path = db_path();
+    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    crate::db::insert_subcategory(&conn, &category_id, &name, notes).map_err(|e| format!("DB insert error: {}", e))
+}
+
+#[command]
+pub fn update_subcategory(id: String, category_id: Option<String>, name: Option<String>, notes: Option<Option<String>>) -> Result<SubCategoryRow, String> {
+    let path = db_path();
+    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    match crate::db::update_subcategory(&conn, &id, category_id, name, notes).map_err(|e| format!("DB update error: {}", e))? {
+        Some(row) => Ok(row),
+        None => Err("not found".into()),
+    }
+}
+
+#[command]
+pub fn delete_subcategory(id: String) -> Result<(), String> {
+    let path = db_path();
+    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    crate::db::delete_subcategory(&conn, &id).map_err(|e| format!("DB delete error: {}", e))
 }
 
 #[derive(Serialize)]
@@ -114,8 +208,8 @@ pub struct DateAggregateRow {
 pub fn get_transactions_aggregate_by_category(filter: Option<GetTransactionsFilter>) -> Result<Vec<crate::db::CategoryAggregate>, String> {
     let path = db_path();
     let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
-    let f = filter.unwrap_or(GetTransactionsFilter { start_date: None, end_date: None, account_id: None, category_id: None, min_amount_cents: None, max_amount_cents: None, q: None, sort_by: None, sort_dir: None, limit: None, offset: None });
-    crate::db::get_transactions_aggregate_by_category(&conn, f.start_date, f.end_date, f.account_id).map_err(|e| format!("DB query error: {}", e))
+    let f = filter.unwrap_or(GetTransactionsFilter { start_date: None, end_date: None, account_id: None, category_id: None, sub_category_id: None, category_ids: None, sub_category_ids: None, min_amount_cents: None, max_amount_cents: None, q: None, sort_by: None, sort_dir: None, limit: None, offset: None });
+    crate::db::get_transactions_aggregate_by_category(&conn, f.start_date, f.end_date, f.account_id, f.category_ids, f.sub_category_ids).map_err(|e| format!("DB query error: {}", e))
 }
 
 #[command]
@@ -123,13 +217,14 @@ pub fn get_transactions_aggregate_by_date(filter: Option<GetTransactionsFilter>,
     let path = db_path();
     let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
     // Build SQL to return flattened rows: bucket, category_id, total_amount_cents
-    let f = filter.unwrap_or(GetTransactionsFilter { start_date: None, end_date: None, account_id: None, category_id: None, min_amount_cents: None, max_amount_cents: None, q: None, sort_by: None, sort_dir: None, limit: None, offset: None });
+    let f = filter.unwrap_or(GetTransactionsFilter { start_date: None, end_date: None, account_id: None, category_id: None, sub_category_id: None, category_ids: None, sub_category_ids: None, min_amount_cents: None, max_amount_cents: None, q: None, sort_by: None, sort_dir: None, limit: None, offset: None });
     let mut where_clauses: Vec<String> = Vec::new();
     let mut params_vec: Vec<rusqlite::types::Value> = Vec::new();
     if let Some(sd) = f.start_date { where_clauses.push("date >= ?".to_string()); params_vec.push(rusqlite::types::Value::from(sd)); }
     if let Some(ed) = f.end_date { where_clauses.push("date <= ?".to_string()); params_vec.push(rusqlite::types::Value::from(ed)); }
     if let Some(acc) = f.account_id { where_clauses.push("account_id = ?".to_string()); params_vec.push(rusqlite::types::Value::from(acc)); }
     if let Some(cat) = f.category_id { where_clauses.push("category_id = ?".to_string()); params_vec.push(rusqlite::types::Value::from(cat)); }
+    if let Some(cat_ids) = f.category_ids { if !cat_ids.is_empty() { let placeholders = vec!["?"; cat_ids.len()].join(","); where_clauses.push(format!("category_id IN ({})", placeholders)); for v in cat_ids.into_iter() { params_vec.push(rusqlite::types::Value::from(v)); } } }
     let where_sql = if where_clauses.is_empty() { "".to_string() } else { format!("WHERE {}", where_clauses.join(" AND ")) };
 
     let date_fmt = match interval.as_str() {
@@ -149,6 +244,14 @@ pub fn get_transactions_aggregate_by_date(filter: Option<GetTransactionsFilter>,
         .collect::<Result<Vec<_>, rusqlite::Error>>()
         .map_err(|e| format!("DB map collect error: {}", e))?;
     Ok(rows)
+}
+
+#[command]
+pub fn get_transactions_aggregate_by_subcategory(filter: Option<GetTransactionsFilter>) -> Result<Vec<crate::db::CategoryAggregate>, String> {
+    let path = db_path();
+    let conn = open_db(&path).map_err(|e| format!("DB open error: {}", e))?;
+    let f = filter.unwrap_or(GetTransactionsFilter { start_date: None, end_date: None, account_id: None, category_id: None, sub_category_id: None, category_ids: None, sub_category_ids: None, min_amount_cents: None, max_amount_cents: None, q: None, sort_by: None, sort_dir: None, limit: None, offset: None });
+    crate::db::get_transactions_aggregate_by_subcategory(&conn, f.start_date, f.end_date, f.account_id, f.category_ids, f.sub_category_ids).map_err(|e| format!("DB query error: {}", e))
 }
 
 #[command]
@@ -172,6 +275,7 @@ pub struct ImportRowPreview {
     pub account_id: Option<String>,
     pub account_name: Option<String>,
     pub category_id: Option<String>,
+    pub sub_category_id: Option<String>,
     pub amount_cents: Option<i64>,
     pub memo: Option<String>,
     pub date: Option<String>,
@@ -204,10 +308,10 @@ pub fn seed_dev_data() -> Result<String, String> {
     let groceries = crate::db::insert_category(&conn, "Groceries", None, None).map_err(|e| format!("insert category: {}", e))?;
 
     // Insert some transactions
-    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(food.id.clone()), amount_cents: 12300, memo: Some("Lunch".into()), date: "2026-07-01".into() }).map_err(|e| format!("insert tx: {}", e))?;
-    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(transport.id.clone()), amount_cents: 5000, memo: Some("Bus".into()), date: "2026-07-02".into() }).map_err(|e| format!("insert tx: {}", e))?;
-    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(groceries.id.clone()), amount_cents: 2500, memo: Some("Groceries".into()), date: "2026-07-03".into() }).map_err(|e| format!("insert tx: {}", e))?;
-    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: None, amount_cents: 7000, memo: Some("Misc".into()), date: "2026-07-04".into() }).map_err(|e| format!("insert tx: {}", e))?;
+    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(food.id.clone()), sub_category_id: None, amount_cents: 12300, memo: Some("Lunch".into()), date: "2026-07-01".into() }).map_err(|e| format!("insert tx: {}", e))?;
+    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(transport.id.clone()), sub_category_id: None, amount_cents: 5000, memo: Some("Bus".into()), date: "2026-07-02".into() }).map_err(|e| format!("insert tx: {}", e))?;
+    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(groceries.id.clone()), sub_category_id: None, amount_cents: 2500, memo: Some("Groceries".into()), date: "2026-07-03".into() }).map_err(|e| format!("insert tx: {}", e))?;
+    let _ = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: None, sub_category_id: None, amount_cents: 7000, memo: Some("Misc".into()), date: "2026-07-04".into() }).map_err(|e| format!("insert tx: {}", e))?;
 
     Ok("seeded".into())
 }
@@ -256,6 +360,7 @@ pub fn preview_import_csv(csv_text: String) -> Result<ImportPreviewResult, Strin
         let mut account_id = None;
         let mut account_name = None;
         let mut category_id = None;
+        let mut sub_category_id = None;
         let mut memo = None;
         let mut date = None;
         let mut amount_cents = None;
@@ -264,6 +369,7 @@ pub fn preview_import_csv(csv_text: String) -> Result<ImportPreviewResult, Strin
             match h.to_lowercase().as_str() {
                 "account" | "account_id" | "accountid" => { if !v.is_empty() { account_name = Some(v.to_string()); if let Some(id) = name_to_id.get(v) { account_id = Some(id.clone()) } else { /* leave account_id None */ } } }
                 "category" | "category_id" | "categoryid" => { if !v.is_empty() { category_id = Some(v.to_string()) } }
+                "subcategory" | "sub_category" | "sub_category_id" | "subcategoryid" => { if !v.is_empty() { sub_category_id = Some(v.to_string()) } }
                 "memo" | "description" => { if !v.is_empty() { memo = Some(v.to_string()) } }
                 "date" => { if !v.is_empty() { date = Some(v.to_string()) } }
                 "amount" | "amount_cents" | "value" => {
@@ -290,7 +396,7 @@ pub fn preview_import_csv(csv_text: String) -> Result<ImportPreviewResult, Strin
         if account_name.is_some() && account_id.is_none() {
             errors.push(format!("unknown account: {}", account_name.clone().unwrap_or_default()));
         }
-        rows.push(ImportRowPreview { index: i, account_id, account_name, category_id, amount_cents, memo, date, errors, duplicate: dup });
+        rows.push(ImportRowPreview { index: i, account_id, account_name, category_id, sub_category_id, amount_cents, memo, date, errors, duplicate: dup });
     }
 
     let good = rows.iter().filter(|r| r.errors.is_empty()).count();
@@ -321,6 +427,7 @@ pub fn apply_import_csv(csv_text: String) -> Result<u64, String> {
         let record = result.map_err(|e| format!("CSV parse error: {}", e))?;
         let mut acc = None;
         let mut cat = None;
+        let mut subcat: Option<String> = None;
         let mut memo = None;
         let mut date = None;
         let mut amount_cents: Option<i64> = None;
@@ -328,6 +435,7 @@ pub fn apply_import_csv(csv_text: String) -> Result<u64, String> {
             match h.to_lowercase().as_str() {
                 "account" | "account_id" | "accountid" => { if !v.is_empty() { acc = Some(v.to_string()) } }
                 "category" | "category_id" | "categoryid" => { if !v.is_empty() { cat = Some(v.to_string()) } }
+            "subcategory" | "sub_category" | "sub_category_id" | "subcategoryid" => { if !v.is_empty() { subcat = Some(v.to_string()) } }
                 "memo" | "description" => { if !v.is_empty() { memo = Some(v.to_string()) } }
                 "date" => { if !v.is_empty() { date = Some(v.to_string()) } }
                 "amount" | "amount_cents" | "value" => {
@@ -356,7 +464,7 @@ pub fn apply_import_csv(csv_text: String) -> Result<u64, String> {
             }
         } else { None };
 
-        let ct = crate::db::CreateTransaction { account_id: resolved_account, category_id: cat, amount_cents: amount_cents.unwrap(), memo, date: date.unwrap() };
+        let ct = crate::db::CreateTransaction { account_id: resolved_account, category_id: cat, sub_category_id: subcat, amount_cents: amount_cents.unwrap(), memo, date: date.unwrap() };
         crate::db::insert_transaction(&tx, ct).map_err(|e| format!("DB insert error: {}", e))?;
         inserted += 1;
     }
@@ -374,6 +482,9 @@ pub fn export_transactions_csv(filter: Option<GetTransactionsFilter>, dest_path:
     // resolve account id -> name map
     let accounts = crate::db::get_accounts(&conn).map_err(|e| format!("DB query error: {}", e))?;
     let account_map: std::collections::HashMap<String, String> = accounts.into_iter().map(|a| (a.id, a.name)).collect();
+    // resolve subcategory id -> name map
+    let subcategories = crate::db::get_subcategories(&conn).map_err(|e| format!("DB query error: {}", e))?;
+    let sub_map: std::collections::HashMap<String, String> = subcategories.into_iter().map(|s| (s.id, s.name)).collect();
 
     let out_path = if let Some(p) = dest_path {
         std::path::PathBuf::from(p)
@@ -385,14 +496,18 @@ pub fn export_transactions_csv(filter: Option<GetTransactionsFilter>, dest_path:
     };
 
     let mut wtr = csv::Writer::from_path(&out_path).map_err(|e| format!("CSV write error: {}", e))?;
-    wtr.write_record(&["Transaction ID","Date","Account","Category","Memo","Amount"]).map_err(|e| format!("CSV write error: {}", e))?;
+    wtr.write_record(&["Transaction ID","Date","Account","Category","SubCategory","Memo","Amount"]).map_err(|e| format!("CSV write error: {}", e))?;
     for r in paged.items.iter() {
         let account_name = match &r.account_id {
             Some(id) => account_map.get(id).cloned().unwrap_or_default(),
             None => String::new(),
         };
+        let sub_name = match &r.sub_category_id {
+            Some(id) => sub_map.get(id).cloned().unwrap_or_default(),
+            None => String::new(),
+        };
         let amount = format_cents_to_dollars(r.amount_cents);
-        wtr.write_record(&[&r.id, &r.date, &account_name, &r.category_id.clone().unwrap_or_default(), &r.memo.clone().unwrap_or_default(), &amount]).map_err(|e| format!("CSV write error: {}", e))?;
+        wtr.write_record(&[&r.id, &r.date, &account_name, &r.category_id.clone().unwrap_or_default(), &sub_name, &r.memo.clone().unwrap_or_default(), &amount]).map_err(|e| format!("CSV write error: {}", e))?;
     }
     wtr.flush().map_err(|e| format!("CSV flush error: {}", e))?;
     Ok(out_path.to_string_lossy().to_string())
@@ -408,15 +523,23 @@ pub fn export_transactions_csv_data(filter: Option<GetTransactionsFilter>) -> Re
     let accounts = crate::db::get_accounts(&conn).map_err(|e| format!("DB query error: {}", e))?;
     let account_map: std::collections::HashMap<String, String> = accounts.into_iter().map(|a| (a.id, a.name)).collect();
 
+    // resolve subcategory id -> name map
+    let subcategories = crate::db::get_subcategories(&conn).map_err(|e| format!("DB query error: {}", e))?;
+    let sub_map: std::collections::HashMap<String, String> = subcategories.into_iter().map(|s| (s.id, s.name)).collect();
+
     let mut wtr = csv::Writer::from_writer(Vec::new());
-    wtr.write_record(&["Transaction ID","Date","Account","Category","Memo","Amount"]).map_err(|e| format!("CSV write error: {}", e))?;
+    wtr.write_record(&["Transaction ID","Date","Account","Category","SubCategory","Memo","Amount"]).map_err(|e| format!("CSV write error: {}", e))?;
     for r in paged.items.iter() {
         let account_name = match &r.account_id {
             Some(id) => account_map.get(id).cloned().unwrap_or_default(),
             None => String::new(),
         };
+        let sub_name = match &r.sub_category_id {
+            Some(id) => sub_map.get(id).cloned().unwrap_or_default(),
+            None => String::new(),
+        };
         let amount = format_cents_to_dollars(r.amount_cents);
-        wtr.write_record(&[&r.id, &r.date, &account_name, &r.category_id.clone().unwrap_or_default(), &r.memo.clone().unwrap_or_default(), &amount]).map_err(|e| format!("CSV write error: {}", e))?;
+        wtr.write_record(&[&r.id, &r.date, &account_name, &r.category_id.clone().unwrap_or_default(), &sub_name, &r.memo.clone().unwrap_or_default(), &amount]).map_err(|e| format!("CSV write error: {}", e))?;
     }
     wtr.flush().map_err(|e| format!("CSV flush error: {}", e))?;
     let data = wtr.into_inner().map_err(|e| format!("CSV into_inner error: {}", e))?;
@@ -483,6 +606,7 @@ mod tests {
         let created = create_transaction(CreateTransaction {
             account_id: Some(acc.id.clone()),
             category_id: Some(cat.id.clone()),
+            sub_category_id: None,
             amount_cents: 200,
             memo: Some("roundtrip".into()),
             date: "2026-07-02".into(),
@@ -495,6 +619,7 @@ mod tests {
             UpdateTransaction {
                 account_id: None,
                 category_id: None,
+                sub_category_id: None,
                 amount_cents: Some(250),
                 memo: None,
                 date: None,
@@ -524,16 +649,16 @@ mod tests {
         let acc2 = crate::db::insert_account(&conn, "Savings", None).expect("insert acc2");
 
         // transactions: one inside range for acc1, one inside range for acc2, one outside
-        let _t1 = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc1.id.clone()), category_id: None, amount_cents: 123, memo: Some("in-range-1".into()), date: "2026-07-02".into() }).expect("insert t1");
-        let _t2 = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc2.id.clone()), category_id: None, amount_cents: 250, memo: Some("in-range-2".into()), date: "2026-07-05".into() }).expect("insert t2");
-        let _t3 = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc1.id.clone()), category_id: None, amount_cents: 999, memo: Some("out-range".into()), date: "2026-06-01".into() }).expect("insert t3");
+        let _t1 = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc1.id.clone()), category_id: None, sub_category_id: None, amount_cents: 123, memo: Some("in-range-1".into()), date: "2026-07-02".into() }).expect("insert t1");
+        let _t2 = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc2.id.clone()), category_id: None, sub_category_id: None, amount_cents: 250, memo: Some("in-range-2".into()), date: "2026-07-05".into() }).expect("insert t2");
+        let _t3 = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc1.id.clone()), category_id: None, sub_category_id: None, amount_cents: 999, memo: Some("out-range".into()), date: "2026-06-01".into() }).expect("insert t3");
 
         // create temp dest path
         let tmp_out = NamedTempFile::new().expect("tempfile out");
         let out_path = tmp_out.path().to_string_lossy().to_string();
 
         // prepare filter for July 2026
-        let filter = GetTransactionsFilter { start_date: Some("2026-07-01".into()), end_date: Some("2026-07-31".into()), account_id: None, category_id: None, min_amount_cents: None, max_amount_cents: None, q: None, sort_by: None, sort_dir: None, limit: None, offset: None };
+        let filter = GetTransactionsFilter { start_date: Some("2026-07-01".into()), end_date: Some("2026-07-31".into()), account_id: None, category_id: None, sub_category_id: None, category_ids: None, sub_category_ids: None, min_amount_cents: None, max_amount_cents: None, q: None, sort_by: None, sort_dir: None, limit: None, offset: None };
 
         let res = export_transactions_csv(Some(filter), Some(out_path.clone())).expect("export failed");
         assert_eq!(res, out_path);
@@ -542,7 +667,7 @@ mod tests {
         let csv_text = read_to_string(&out_path).expect("read out");
         let mut rdr = csv::Reader::from_reader(csv_text.as_bytes());
         let headers = rdr.headers().expect("headers").clone();
-        assert_eq!(headers.iter().collect::<Vec<_>>(), vec!["Transaction ID","Date","Account","Category","Memo","Amount"]);
+        assert_eq!(headers.iter().collect::<Vec<_>>(), vec!["Transaction ID","Date","Account","Category","SubCategory","Memo","Amount"]);
 
         let rows = rdr.records().map(|r| r.expect("rec")).collect::<Vec<_>>();
         // should contain only the two in-range transactions
@@ -550,9 +675,9 @@ mod tests {
 
         // check first row contains account name and formatted amount
         let first = &rows[0];
-        // columns: id,date,account,category,memo,amount
+        // columns: id,date,account,category,subcategory,memo,amount
         assert!(first.get(2).unwrap() == "Checking" || first.get(2).unwrap() == "Savings");
-        assert!(first.get(5).unwrap() == "1.23" || first.get(5).unwrap() == "2.50");
+        assert!(first.get(6).unwrap() == "1.23" || first.get(6).unwrap() == "2.50");
     }
 
     #[test]
@@ -569,12 +694,12 @@ mod tests {
         let cat_food = crate::db::insert_category(&conn, "Food", None, None).expect("insert cat");
 
         // insert transactions across two dates
-        let _t1 = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(cat_food.id.clone()), amount_cents: 100, memo: Some("t1".into()), date: "2026-07-01".into() }).expect("insert t1");
-        let _t2 = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: None, amount_cents: 50, memo: Some("t2".into()), date: "2026-07-01".into() }).expect("insert t2");
-        let _t3 = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(cat_food.id.clone()), amount_cents: 200, memo: Some("t3".into()), date: "2026-07-02".into() }).expect("insert t3");
+        let _t1 = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(cat_food.id.clone()), sub_category_id: None, amount_cents: 100, memo: Some("t1".into()), date: "2026-07-01".into() }).expect("insert t1");
+        let _t2 = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: None, sub_category_id: None, amount_cents: 50, memo: Some("t2".into()), date: "2026-07-01".into() }).expect("insert t2");
+        let _t3 = crate::db::insert_transaction(&conn, CreateTransaction { account_id: Some(acc.id.clone()), category_id: Some(cat_food.id.clone()), sub_category_id: None, amount_cents: 200, memo: Some("t3".into()), date: "2026-07-02".into() }).expect("insert t3");
 
         // call aggregate by category
-        let filter = GetTransactionsFilter { start_date: Some("2026-07-01".into()), end_date: Some("2026-07-31".into()), account_id: None, category_id: None, min_amount_cents: None, max_amount_cents: None, q: None, sort_by: None, sort_dir: None, limit: None, offset: None };
+        let filter = GetTransactionsFilter { start_date: Some("2026-07-01".into()), end_date: Some("2026-07-31".into()), account_id: None, category_id: None, sub_category_id: None, category_ids: None, sub_category_ids: None, min_amount_cents: None, max_amount_cents: None, q: None, sort_by: None, sort_dir: None, limit: None, offset: None };
         let cat_res = get_transactions_aggregate_by_category(Some(filter)).expect("agg failed");
         // Expect two aggregates: one for Food and one for null/uncategorized
         assert!(cat_res.iter().any(|a| a.category_id.as_deref() == Some(&cat_food.id) && a.total_amount_cents == 300));
@@ -586,5 +711,43 @@ mod tests {
         assert!(date_res.iter().any(|r| r.bucket == "2026-07-01" && r.category_id.as_deref() == Some(&cat_food.id) && r.total_amount_cents == 100));
         assert!(date_res.iter().any(|r| r.bucket == "2026-07-01" && r.category_id.is_none() && r.total_amount_cents == 50));
         assert!(date_res.iter().any(|r| r.bucket == "2026-07-02" && r.category_id.as_deref() == Some(&cat_food.id) && r.total_amount_cents == 200));
+    }
+
+    #[test]
+    #[serial]
+    fn account_category_subcategory_commands_roundtrip() {
+        let tmp_db = NamedTempFile::new().expect("tempfile db");
+        std::env::set_var("CLINCHRFT_DB_PATH", tmp_db.path().to_string_lossy().to_string());
+
+        // create account via command
+        let a = create_account("CmdAcc".into(), None).expect("create account");
+        assert_eq!(a.name, "CmdAcc");
+
+        // update account
+        let ua = update_account(a.id.clone(), Some("CmdAcc2".into()), Some(Some("notes".into()))).expect("update account");
+        assert_eq!(ua.name, "CmdAcc2");
+
+        // create category
+        let c = create_category("CmdCat".into(), None, None).expect("create category");
+        assert_eq!(c.name, "CmdCat");
+
+        // update category
+        let uc = update_category(c.id.clone(), Some("CmdCat2".into()), None, Some(Some("cnotes".into()))).expect("update category");
+        assert_eq!(uc.name, "CmdCat2");
+
+        // create subcategory
+        let s = create_subcategory(c.id.clone(), "Sub1".into(), None).expect("create subcategory");
+        assert_eq!(s.name, "Sub1");
+
+        // update subcategory
+        let us = update_subcategory(s.id.clone(), None, Some("Sub2".into()), Some(Some("snotes".into()))).expect("update subcategory");
+        assert_eq!(us.name, "Sub2");
+
+        // delete subcategory
+        delete_subcategory(us.id.clone()).expect("delete subcategory");
+
+        // delete category and account
+        delete_category(uc.id.clone()).expect("delete category");
+        delete_account(ua.id.clone()).expect("delete account");
     }
 }

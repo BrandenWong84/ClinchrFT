@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest",
+    "merge-duplicates": "node ./scripts/merge-duplicates.cjs",
     "tauri": "tauri dev",
     "tauri:build": "tauri build",
     "validate:tauri-conf": "node scripts/validate-tauri-conf.cjs",
@@ -34,8 +35,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",
-    "recharts": "^2.7.2",
-    "react-router-dom": "^6.14.1"
+    "react-router-dom": "^6.30.6",
+    "recharts": "^2.7.2"
   }
-
 }
